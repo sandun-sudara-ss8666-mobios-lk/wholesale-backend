@@ -1,0 +1,97 @@
+{
+  "id": "mobios-marketplace-env",
+  "name": "Marketplace Backend - Local Environment",
+  "values": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:9001/api/v1",
+      "enabled": true
+    },
+    {
+      "key": "token",
+      "value": "",
+      "enabled": true
+    },
+    {
+      "key": "admin_token",
+      "value": "",
+      "enabled": true
+    },
+    {
+      "key": "vendor_token",
+      "value": "",
+      "enabled": true
+    },
+    {
+      "key": "user_token",
+      "value": "",
+      "enabled": true
+    },
+    {
+      "key": "guest_token",
+      "value": "",
+      "enabled": true
+    },
+    {
+      "key": "order_confirmation_token",
+      "value": "",
+      "enabled": true
+    },
+    {
+      "key": "refresh_token",
+      "value": "",
+      "enabled": true
+    },
+    {
+      "key": "vendor_id",
+      "value": "1",
+      "enabled": true
+    },
+    {
+      "key": "offer_id",
+      "value": "1",
+      "enabled": true
+    },
+    {
+      "key": "offer_code",
+      "value": "OFF-DEMO1234",
+      "enabled": true
+    },
+    {
+      "key": "apiKey",
+      "value": "bizzbuddy_api_key_here",
+      "enabled": true
+    },
+    {
+      "key": "subscriptionPlanId",
+      "value": "2",
+      "enabled": true
+    },
+    {
+      "key": "subscriptionFeatureId",
+      "value": "1",
+      "enabled": true
+    },
+    {
+      "key": "externalRefId",
+      "value": "843921",
+      "enabled": true
+    },
+    {
+      "key": "syncPage",
+      "value": "1",
+      "enabled": true
+    },
+    {
+      "key": "syncLimit",
+      "value": "100",
+      "enabled": true
+    },
+    {
+      "key": "syncUpdatedAfter",
+      "value": "2026-10-22T00:00:00.000Z",
+      "enabled": true
+    }
+  ],
+  "_postman_variable_scope": "environment"
+}

@@ -1,0 +1,34 @@
+<html lang='en'>
+
+  <head>
+    <meta charset='UTF-8' />
+    <meta name='viewport' content='width=device-width, initial-scale=1.0' />
+    <title>Your One Time Password</title>
+    <style>
+      body { font-family: Arial, sans-serif; background-color: #fff; color:
+      #000; display: flex; justify-content: center; align-items: center; height:
+      100vh; margin: 0; } .container { text-align: center; background-color:
+      #f9f9f9; padding: 20px; border-radius: 10px; box-shadow: 0 0 10px rgba(0,
+      0, 0, 0.1); width: 90%; max-width: 400px; } .app-name { font-size: 2em;
+      margin-bottom: 20px; color: #4a4a4a; } .greeting { font-size: 1.5em;
+      margin-bottom: 20px; color: #333; } .otp { font-size: 2em; margin: 20px 0;
+      padding: 10px 20px; border: 2px solid #000; border-radius: 5px; display:
+      inline-block; background-color: #fff; } .note { font-size: 1em; color:
+      #666; }
+    </style>
+  </head>
+
+  <body>
+    <div class='container'>
+      <div class='app-name'>Shop Buddy</div>
+      <div class='greeting'>Hello, {{name}}</div>
+      <div>Your One Time Password (OTP) is:</div>
+      <div class='otp'>{{code}}</div>
+      <div class='note'>
+        Please use this OTP to complete your login. This OTP is valid for a
+        limited time only.
+      </div>
+    </div>
+  </body>
+
+</html>
