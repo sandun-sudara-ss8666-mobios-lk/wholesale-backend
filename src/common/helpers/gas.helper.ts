@@ -2,12 +2,9 @@ import fetch from 'node-fetch';
 
 const getToken = async (req: any) => {
   try {
-    console.log('dasjsk');
     const userAgent = req.headers['user-agent'];
     const clientIp = req.ip || req.connection.remoteAddress;
     const payload = req.body.user;
-    console.log(userAgent);
-    console.log(clientIp);
 
     const response = await fetch(process.env.GAS_BASE_URL + '/auth/login', {
       method: 'POST',
@@ -23,10 +20,8 @@ const getToken = async (req: any) => {
       },
     });
     const result = await response.json();
-    console.log(result);
     return result;
   } catch (error) {
-    console.log(error);
     return null;
   }
 };
@@ -54,7 +49,6 @@ const validateToken = async (req, res, next) => {
       token = authorizationHeader; // Use as-is for backward compatibility
     }
 
-    console.log('Validating token with GAS...');
     const response = await fetch(
       process.env.GAS_BASE_URL + '/auth/validate-token',
       {
@@ -73,7 +67,6 @@ const validateToken = async (req, res, next) => {
     if (response.status === 200) {
       // Token is valid, get user information from response
       const gasResponse = await response.json();
-      console.log('GAS Token validation successful:', gasResponse);
 
       // Attach user info to request object in the same format as JWT
       // This assumes GAS returns user information in the response
@@ -83,13 +76,11 @@ const validateToken = async (req, res, next) => {
       next(); // Pass control to the next middleware or route handler
     } else {
       // Token is invalid
-      console.log('GAS Token validation failed:', response.status);
       return res
         .status(401)
         .json({ message: 'Unauthorized: Invalid Bearer token' });
     }
   } catch (error) {
-    console.log('GAS validation error:', error);
     return res
       .status(401)
       .json({ message: 'Unauthorized: Invalid Bearer token' });
@@ -131,14 +122,11 @@ const validateTemporaryToken = async (
 
     return null;
   } catch (error) {
-    console.error('GAS validateTemporaryToken error:', error);
     return null;
   }
 };
 
 const refreshTokenGAS = async (Token) => {
-  console.log('sadasdsa');
-  console.log(Token);
   try {
     const response = await fetch(
       process.env.GAS_BASE_URL + '/auth/refresh-token',
@@ -156,7 +144,6 @@ const refreshTokenGAS = async (Token) => {
       return null;
     }
   } catch (error) {
-    console.log(error);
     return null;
   }
 };

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
 import { createHash } from 'crypto';
@@ -122,7 +122,7 @@ export class PricingService {
         Number(product.current_stock) < productQuantity ||
         Number(variation?.stock ?? product.current_stock) < item.qty
       )
-        throw new BadRequestException('Insufficient stock.');
+        throw new ConflictException('Insufficient stock.');
       const rows = await db.query(
         `SELECT l.title, l.description, l.images,
                 COALESCE(l.selling_price, c.retail) AS base_price, c.wholesale AS base_floor,

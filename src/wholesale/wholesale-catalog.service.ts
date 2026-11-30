@@ -101,8 +101,8 @@ export class WholesaleCatalogService {
         row.images ??= [...new Set([row.thumbnail,...media.filter(m => m.productId===row.id).map(m => m.name)].filter(Boolean))];
         delete row.thumbnail;
         row.currency='LKR';
-        row.published=Boolean(row.published);
-        row.isNew=Boolean(row.isNew);
+        row.published=Number(row.published) === 1;
+        row.isNew=Number(row.isNew) === 1;
         row.variants=variants.filter(v => v.productId===row.id);
         if (publicView) {
           delete row.wholesale; delete row.suggestedRetail; delete row.published; delete row.isNew;
@@ -118,7 +118,7 @@ export class WholesaleCatalogService {
     if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(k=>!['title','description','images','sellingPrice','variants','published'].includes(k)))
       throw new BadRequestException('Invalid listing fields');
     await this.db.transaction(async manager => {
-      const [master] = await manager.query(`SELECT c.wholesale,c.retail FROM wholesale_catalog c JOIN products p ON p.id=c.product_id
+      const [master] = await manager.query(`SELECT c.wholesale,c.retail,p.slug FROM wholesale_catalog c JOIN products p ON p.id=c.product_id
         WHERE c.product_id=? AND p.status=1 AND p.is_deleted=0 AND p.is_approved='APPROVED' FOR UPDATE`,[productId]);
       if (!master) throw new NotFoundException('Product unavailable');
       await manager.query('INSERT INTO wholesale_listing(shop_id,product_id) VALUES (?,?) ON DUPLICATE KEY UPDATE shop_id=shop_id',[shopId,productId]);
@@ -144,7 +144,11 @@ export class WholesaleCatalogService {
       if ('published' in body && body.published!==Boolean(listing.published)) {
         const kind=body.published?'published':'unpublished';
         const price=('selling_price' in fields?fields.selling_price:listing.selling_price) ?? master.retail;
-        const link='/api/v1/wholesale/store/'+encodeURIComponent(shop.slug)+'/products/'+encodeURIComponent(productId);
+        const origin = new URL(process.env.STOREFRONT_ORIGIN || 'https://shopbuddy.lk');
+        if (!/^[a-z0-9-]+$/i.test(shop.slug)) throw new BadRequestException('Invalid storefront slug');
+        origin.hostname = shop.slug + '.' + origin.hostname;
+        origin.pathname = '/products/' + encodeURIComponent(master.slug) + '/' + encodeURIComponent(productId);
+        const link = origin.href;
         const event=await manager.query('INSERT INTO wholesale_event(kind,product_id,shop_id,effective_price,storefront_link) VALUES (?,?,?,?,?)',[kind,productId,shopId,price,link]);
         if (body.published) {
           // Notify Super Admins only (not all admins)

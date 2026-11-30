@@ -65,4 +65,5 @@ AGENTS.md
 /uploads
 
 # Local implementation documentation
-/docs/
+/docs/*
+!/docs/wholesale-api-contract.md

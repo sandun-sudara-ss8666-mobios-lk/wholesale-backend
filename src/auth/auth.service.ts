@@ -432,16 +432,11 @@ export class AuthService {
       };
     }
     const payload = this.decodeRefreshToken(refreshToken);
-    console.log('Decoded payload:', payload);
 
     // Explicitly cast the secret to a string
     let secret: string;
     switch (payload.role) {
       case 'admin':
-        console.log(
-          'Admin secret:',
-          this.configurationService.getAdminRefreshJwtSignOptions().secret,
-        );
         secret = this.configurationService.getAdminRefreshJwtSignOptions()
           .secret as string;
         break;
@@ -456,11 +451,9 @@ export class AuthService {
       default:
         throw new UnauthorizedException('Invalid role in token');
     }
-    console.log('Decoded secret:', secret);
 
     const verifiedPayload = this.jwtService.verify(refreshToken, { secret });
     const { id, tokenType, role, email } = verifiedPayload;
-    console.log('Decoded verifiedPayload:', verifiedPayload);
     if (tokenType !== 'refresh') {
       throw new UnauthorizedException('Invalid refresh token type');
     }
@@ -494,9 +487,7 @@ export class AuthService {
     } else if (role === 'user') {
       user = await this.userService.findById(id);
     }
-    console.log('refreshtoken', refreshToken);
     if (!user || refreshToken !== user.refresh_token) {
-      console.log('userRefreshToken', user.refresh_token);
       throw new UnauthorizedException('Invalid or expired refresh token');
     }
 
