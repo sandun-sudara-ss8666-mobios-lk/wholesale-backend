@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { DataSource, EntityManager, In } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { ProductSpecification } from '../product_specification/entities/product_specification.entity';
 import { randomUUID } from 'crypto';
 import {
@@ -164,16 +164,12 @@ export class CatalogService {
       .getManyAndCount();
     const listings =
       shop && rows.length
-        ? await this.db.manager.find(Product, {
-            where: {
-              catalog_product_id: In(rows.map((row) => row.id)),
-              shop: { id: shop.id },
-              is_deleted: false,
-            },
-            select: { id: true, catalog_product_id: true, catalog_details: true, short_description: true, name: true, description: true, unit_price: true, status: true, thumbnail: true, image: { id: true, name: true } },
-            relations: ['image'],
-            order: { image: { id: 'ASC' } },
-          })
+        ? await this.db.manager.createQueryBuilder(Product, 'listing')
+            .addSelect('listing.catalog_details')
+            .leftJoinAndSelect('listing.image', 'photo')
+            .where('listing.catalog_product_id IN (:...ids)', { ids: rows.map(row => row.id) })
+            .andWhere('listing.shopId = :shopId AND listing.is_deleted = 0', { shopId: shop.id })
+            .orderBy('photo.id', 'ASC').getMany()
         : [];
     const bySource = new Map(
       listings.map((product) => [product.catalog_product_id, product]),
@@ -338,26 +334,35 @@ export class CatalogService {
     listing: Product,
     source: CatalogProduct,
   ) {
-    const attribute =
-      (await tx.findOneBy(Attribute, { name: 'Variant', is_deleted: false })) ??
-      (await tx.save(tx.create(Attribute, { name: 'Variant' })));
+    const groups: AttributeValue[][] = [];
+    for (const group of source.details?.attributeValues || []) {
+      const attribute = await tx.findOneByOrFail(Attribute, { id: Number(group.attributeId) });
+      const values = group.values.map(value => tx.create(AttributeValue, { product: listing, attribute, value }));
+      groups.push(await tx.save(AttributeValue, values));
+    }
+    const valuesByVariation = new Map<string, AttributeValue[]>();
+    if (groups.length) {
+      let combinations: AttributeValue[][] = [[]];
+      for (const group of groups) combinations = combinations.flatMap(prefix => group.map(value => [...prefix, value]));
+      for (const combination of combinations) valuesByVariation.set(combination.map(v => v.value).join('-'), combination);
+    }
+    const fallback = groups.length ? null : await tx.findOneBy(Attribute, { name: 'Variant', is_deleted: false }) ??
+      await tx.save(tx.create(Attribute, { name: 'Variant' }));
     for (const variant of source.variants) {
-      const value = await tx.save(
-        tx.create(AttributeValue, {
-          product: listing,
-          attribute,
-          value: variant.name,
-        }),
-      );
+      const values = fallback
+        ? [await tx.save(tx.create(AttributeValue, { product: listing, attribute: fallback, value: variant.name }))]
+        : valuesByVariation.get(variant.name);
+      if (!values) throw new BadRequestException('Variant does not match its product attributes');
+      const combination = source.details?.combinations?.find(row => row.attributeVariation === variant.name);
       await tx.save(
         tx.create(ProductAttributeCombination, {
           product: listing,
-          attributeValues: [value],
+          attributeValues: values,
           variation: variant.name,
-          image: listing.thumbnail,
+          image: combination?.image || listing.thumbnail,
           price: listing.unit_price,
           stock: variant.stock,
-          sku: '',
+          sku: combination?.sku || '',
           is_deleted: 'N',
         }),
       );
