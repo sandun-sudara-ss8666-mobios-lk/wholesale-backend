@@ -89,14 +89,18 @@ export class VendorService {
     if (!vendor?.shop) throw new NotFoundException('Vendor shop not found.');
     const shop = vendor.shop;
     let domain: string | null = null;
-    let available = true;
+    const enabled = this.certificates.isEnabled();
+    let available = enabled;
     try {
       domain = this.certificates.domain(shop.slug);
-      await this.certificates.refresh(shop);
+      if (enabled) {
+        await this.certificates.refresh(shop);
+      }
     } catch {
       available = false;
     }
-    return { domain, status: available ? shop.certificate_status : null, available };
+    const status = !enabled || available ? shop.certificate_status : null;
+    return { domain, status, available };
   }
 
   async createVendor(
