@@ -309,8 +309,9 @@ export class AuthService {
 
   async interactiveVendorLogin(vendor: any, req: any) {
     if (vendor.roleType === 'sub-vendor') return this.generateTokenForVendor(vendor, req);
+    const isMainVendor = await this.vendorService.isMainVendor(vendor.id);
     return this.vendorService.withLoginCutoff(vendor.id, cutoff =>
-      this.generateTokenForVendor(vendor, req, cutoff),
+      this.generateTokenForVendor({ ...vendor, isMainVendor }, req, cutoff),
     );
   }
 

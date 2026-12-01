@@ -12,6 +12,11 @@ interface Variant extends Prices {
   image?: string;
 }
 interface CentralInput extends Prices {
+  replaceVariants?: boolean;
+  attributeValues?: { attributeId: number; values: string[] }[];
+  relations?: Record<string, number | null>;
+  specifications?: { name: string; value: string }[];
+  productFields?: Record<string, string | number | boolean>;
   categoryId?: number;
   title?: string;
   description?: string;
@@ -81,7 +86,52 @@ export function centralInput(value: unknown, create: boolean): CentralInput {
     'variants',
     'currency',
     'categoryId',
+    'productFields',
+    'relations',
+    'specifications',
+    'replaceVariants',
+    'attributeValues',
   ]);
+  if (row.replaceVariants !== undefined && (typeof row.replaceVariants !== 'boolean' || !Array.isArray(row.variants)))
+    invalid('variant replacement');
+  if (row.attributeValues !== undefined) {
+    if (!Array.isArray(row.attributeValues) || row.attributeValues.length > 100) invalid('attributes');
+    for (const entry of row.attributeValues) {
+      const attribute = object(entry, ['attributeId', 'values']);
+      if (!Number.isSafeInteger(attribute.attributeId) || Number(attribute.attributeId) < 1 ||
+          !Array.isArray(attribute.values) || attribute.values.length > 200) invalid('attribute values');
+      attribute.values.forEach(value => text(value, 255, true));
+    }
+  }
+  if (row.relations !== undefined) {
+    const values = object(row.relations, ['brand', 'product_type', 'sub_category', 'sub_sub_category', 'sub_sub_sub_category']);
+    for (const value of Object.values(values)) {
+      if (value !== null && (!Number.isSafeInteger(value) || Number(value) < 1)) invalid('product relation');
+    }
+  }
+  if (row.specifications !== undefined) {
+    if (!Array.isArray(row.specifications) || row.specifications.length > 200) invalid('specifications');
+    for (const entry of row.specifications) {
+      const spec = object(entry, ['name', 'value']);
+      text(spec.name, 255, true);
+      text(spec.value, 65535);
+    }
+  }
+  if (row.productFields !== undefined) {
+    const fields = object(row.productFields, [
+      'short_description', 'sku', 'unit', 'video_url', 'video_provider',
+      'minimum_order_qty', 'tax', 'tax_type', 'tax_model', 'discount',
+      'discount_type', 'shipping_cost', 'shipping_days', 'is_multiply_qty',
+      'free_shipping', 'is_shipping_available', 'is_pickup_available',
+      'is_processing_fee', 'processing_fee',
+      'is_buy_enabled', 'is_show_stock', 'is_featured', 'is_stock_clearance',
+      'is_new_product', 'badge_label', 'status', 'search_tag',
+    ]);
+    for (const value of Object.values(fields)) {
+      if (!['string', 'number', 'boolean'].includes(typeof value) ||
+          (typeof value === 'number' && !Number.isFinite(value))) invalid('product field');
+    }
+  }
   if (
     row.categoryId !== undefined &&
     (!Number.isSafeInteger(row.categoryId) || Number(row.categoryId) < 1)

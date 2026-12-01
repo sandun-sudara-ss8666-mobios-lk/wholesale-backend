@@ -31,9 +31,17 @@ import { ShopBanner } from 'src/shop-banner/entities/shop-banner.entity';
 import { randomBytes } from 'crypto';
 import { ShopCertificateService } from './shop-certificate.service';
 import { Template } from 'src/template/entities/template.entity';
+import { WholesaleOperator } from 'src/wholesale/entities/wholesale.entity';
 
 @Injectable()
 export class VendorService {
+  isMainVendor(id: number): Promise<boolean> {
+    return this.dataSource.getRepository(WholesaleOperator).existsBy({
+      slot: 'main',
+      vendor_id: id,
+    });
+  }
+
   async withLoginCutoff<T>(vendorId: number, issue: (cutoff: string | null) => Promise<T>): Promise<T> {
     return this.vendorRepository.manager.transaction(async manager => {
       const [vendor] = await manager.query(

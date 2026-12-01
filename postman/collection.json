@@ -19811,9 +19811,22 @@
           "name": "Central Catalog & Operator",
           "item": [
             {
-              "name": "Assign MainVendor Operator (PUT /wholesale/central/operator)",
+              "name": "List Central Products",
               "request": {
-                "method": "PUT",
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{admin_token}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/wholesale/central/products?page=1&limit=24"
+              }
+            },
+            {
+              "name": "Create MainVendor without a shop (POST /wholesale/central/operator)",
+              "request": {
+                "method": "POST",
                 "header": [
                   {
                     "key": "Content-Type",
@@ -19826,7 +19839,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"vendorId\": {{vendor_id}}\n}",
+                  "raw": "{\n  \"f_name\": \"Main\",\n  \"l_name\": \"Vendor\",\n  \"email\": \"operator@example.test\",\n  \"phone\": \"0771234567\",\n  \"password\": \"{{main_vendor_password}}\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"

@@ -1,15 +1,23 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
+import * as bcrypt from 'bcrypt';
+import { isEmail } from 'class-validator';
+import { Vendor } from '../vendor/entities/vendor.entity';
 import { DataSource, EntityManager } from 'typeorm';
 import { Product } from '../product/entities/product.entity';
 import { ProductAttributeCombination } from '../product-attribute-combination/entities/product-attribute-combination.entity';
 import { ProductImage } from '../product-image/entities/product-image.entity';
 import { centralInput, checkPrices } from './central-input';
+import { WholesaleOperator } from './entities/wholesale.entity';
+import { ProductSpecification } from '../product_specification/entities/product_specification.entity';
+import { AttributeValue } from '../attribute-value/entities/attribute-value.entity';
+
 
 export interface CentralActor {
   id: number;
@@ -22,11 +30,7 @@ export interface CentralActor {
 export class CentralService {
   constructor(private readonly db: DataSource) {}
 
-  private async authorize(
-    tx: EntityManager,
-    actor: CentralActor,
-    adminOnly = false,
-  ) {
+  async authorize(tx: EntityManager, actor: CentralActor, adminOnly = false) {
     let allowed = [];
     if (
       !actor.tokenType &&
@@ -53,28 +57,71 @@ export class CentralService {
     if (!allowed.length) throw new ForbiddenException();
   }
 
-  async assign(actor: CentralActor, vendorId: number) {
-    return this.db.transaction(async (tx) => {
-      await this.authorize(tx, actor, true);
-      if (!Number.isSafeInteger(vendorId) || vendorId < 1)
-        throw new BadRequestException('Invalid vendorId');
-      const vendor = await tx.query(
-        "SELECT id FROM vendors WHERE id=? AND status='ACTIVE' AND is_deleted=0 FOR SHARE",
-        [vendorId],
-      );
-      if (!vendor.length) throw new NotFoundException('Active vendor missing');
-      await tx.query(
-        "INSERT INTO wholesale_operator(slot,vendor_id) VALUES ('main',?) ON DUPLICATE KEY UPDATE vendor_id=?",
-        [vendorId, vendorId],
-      );
-      return { vendorId };
-    });
+  async createMainVendor(actor: CentralActor, body: unknown) {
+    try {
+      return await this.db.transaction(async (tx) => {
+        await this.authorize(tx, actor, true);
+        const input = body as Record<string, unknown>;
+        const fields = ['f_name', 'l_name', 'email', 'phone', 'password'];
+        if (
+          !input ||
+          typeof input !== 'object' ||
+          Object.keys(input).length !== fields.length ||
+          fields.some(
+            (key) =>
+              typeof input[key] !== 'string' || !(input[key] as string).trim(),
+          )
+        )
+          throw new BadRequestException(
+            'Provide first name, last name, email, phone and password',
+          );
+        const { f_name, l_name, email, phone, password } = input as Record<
+          string,
+          string
+        >;
+        if (
+          !isEmail(email.trim()) ||
+          email.trim().length > 255 ||
+          phone.trim().length > 20 ||
+          f_name.trim().length > 255 ||
+          l_name.trim().length > 255 ||
+          password.length < 8 ||
+          Buffer.byteLength(password) > 72
+        )
+          throw new BadRequestException('Invalid MainVendor account details');
+        const operator = await tx.existsBy(WholesaleOperator, { slot: 'main' });
+        if (operator) throw new ConflictException('MainVendor already exists');
+        const vendor = await tx.insert(Vendor, {
+          f_name: f_name.trim(),
+          l_name: l_name.trim(),
+          email: email.trim().toLowerCase(),
+          phone: phone.trim(),
+          password: await bcrypt.hash(password, 10),
+          status: 'ACTIVE',
+          is_subscription_expired: 'N',
+        });
+        const vendorId = vendor.identifiers[0].id;
+        await tx.insert(WholesaleOperator, {
+          slot: 'main',
+          vendor_id: vendorId,
+        });
+        return { vendorId };
+      });
+    } catch (error) {
+      if (error.driverError?.code === 'ER_DUP_ENTRY')
+        throw new ConflictException(
+          'MainVendor already exists or email or phone is in use',
+        );
+      throw error;
+    }
   }
 
   async write(actor: CentralActor, body: unknown, existingId?: string) {
     return this.db.transaction(async (tx) => {
       await this.authorize(tx, actor);
       const input = centralInput(body, existingId === undefined);
+      const relations = Object.fromEntries(Object.entries(input.relations ?? {})
+        .map(([key, value]) => [key, value === null ? null : { id: value }]));
       const id = existingId ?? randomUUID();
       let wholesale = input.wholesale;
       let retail = input.retail;
@@ -101,6 +148,8 @@ export class CentralService {
           purchase_price: wholesale,
           modified_by: actor.id,
           modified_by_role_type: actor.role,
+          ...input.productFields,
+          ...relations,
         });
         await tx.query(
           'UPDATE wholesale_catalog SET wholesale=?,retail=? WHERE product_id=?',
@@ -149,10 +198,32 @@ export class CentralService {
           shipping_days: 0,
           created_by: actor.id,
           created_by_role_type: actor.role,
+          ...input.productFields,
+          ...relations,
         });
         await tx.query(
           'INSERT INTO wholesale_catalog(product_id,wholesale,retail) VALUES (?,?,?)',
           [id, wholesale, retail],
+        );
+      }
+      if (input.specifications) {
+        await tx.delete(ProductSpecification, { product: { id } });
+        if (input.specifications.length)
+          await tx.insert(ProductSpecification, input.specifications.map(spec => ({ ...spec, product: { id } })));
+      }
+      if (input.attributeValues) {
+        await tx.delete(AttributeValue, { product: { id } });
+        const values = input.attributeValues.flatMap(attribute => attribute.values.map(value => ({
+          product: { id }, attribute: { id: attribute.attributeId }, value,
+        })));
+        if (values.length) await tx.insert(AttributeValue, values);
+      }
+      if (existingId && input.replaceVariants) {
+        const retained = input.variants.flatMap(variant => variant.id === undefined ? [] : [variant.id]);
+        await tx.query(
+          "UPDATE product_attribute_combination SET is_deleted='Y' WHERE productId=?" +
+            (retained.length ? ' AND id NOT IN (?)' : ''),
+          retained.length ? [id, retained] : [id],
         );
       }
       if (input.images) {
@@ -218,6 +289,22 @@ export class CentralService {
         );
       }
       return { product_id: id, currency: 'LKR' };
+    });
+  }
+
+  async detail(actor: CentralActor, id: string) {
+    return this.db.transaction(async tx => {
+      await this.authorize(tx, actor);
+      const [entry] = await tx.query('SELECT wholesale,retail FROM wholesale_catalog WHERE product_id=?', [id]);
+      if (!entry) throw new NotFoundException('Central product missing');
+      const product = await tx.findOneOrFail(Product, {
+        where: { id },
+        relations: ['image', 'category', 'brand', 'product_type', 'sub_category', 'sub_sub_category',
+          'sub_sub_sub_category', 'specifications', 'attributeValue', 'attributeValue.attribute', 'combination', 'combination.attributeValues'],
+      });
+      const variants = await tx.query('SELECT variant_id,wholesale,retail FROM wholesale_variant WHERE product_id=?', [id]);
+      return { ...product, combination: product.combination.filter(variant => variant.is_deleted === 'N'),
+        wholesale: entry.wholesale, unit_price: entry.retail, wholesaleVariants: variants };
     });
   }
 }

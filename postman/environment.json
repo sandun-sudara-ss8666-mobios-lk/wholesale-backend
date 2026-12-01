@@ -3,6 +3,12 @@
   "name": "Wholesale Backend - Local Environment",
   "values": [
     {
+      "key": "main_vendor_password",
+      "value": "",
+      "type": "secret",
+      "enabled": true
+    },
+    {
       "key": "baseUrl",
       "value": "http://localhost:9001/api/v1",
       "enabled": true

@@ -147,7 +147,7 @@ For vendor refresh tokens the GAS service issues a new access token.
 
 **MainVendor singleton enforcement**  
 `wholesale_operator` has a single `slot='main'` primary key.  
-`PUT /wholesale/central/operator` (admin-only) upserts that row atomically, so concurrent calls are serialised by the PK constraint — only one MainVendor at a time.
+`POST /wholesale/central/operator` creates the account and claims the singleton slot in one transaction. A concurrent losing request rolls back its account.
 
 **Guards in use**
 
@@ -165,16 +165,22 @@ Refresh tokens (`tokenType: 'refresh'`) are rejected on all wholesale write rout
 
 > Access: **Super Admin or MainVendor** only.
 
-### 3.1 Assign MainVendor slot
+### 3.1 Create MainVendor
 
 ```
-PUT /wholesale/central/operator
+POST /wholesale/central/operator
 Authorization: Bearer <admin-token>
 ```
 
 **Request body**
 ```json
-{ "vendorId": 7 }
+{
+  "f_name": "Main",
+  "l_name": "Vendor",
+  "email": "operator@example.com",
+  "phone": "0771234567",
+  "password": "example-password"
+}
 ```
 
 **Response**
@@ -182,9 +188,15 @@ Authorization: Bearer <admin-token>
 { "vendorId": 7 }
 ```
 
-> Admin-only. Replaces any current MainVendor atomically.
+Only Super Admin can create the MainVendor. Success returns HTTP 201. The account is active immediately and has no shop. The frontend should send the account fields above and use the standard vendor login afterward. An occupied slot returns HTTP 409. Existing assignments and their shops are preserved.
+
+MainVendor creates ordinary vendors through `POST /vendor/admin/register`, which also creates their customer shop.
+
+Customer clients continue to use `POST /products/list` and `POST /products/view` with the existing response envelopes. Include the current storefront as `shop_id`, `vendor_id`, or `slug`. Detail also requires `product_id`.
 
 ### 3.2 Create master product
+
+Operators can browse central products through `GET /wholesale/central/products?page=1&limit=24`. It returns the same paginated product shape as the vendor catalog, with master values. Primary vendor login returns `isMainVendor` for admin navigation. Server authorization checks the operator assignment on every central request.
 
 ```
 POST /wholesale/central/products
@@ -233,6 +245,8 @@ After creation:
 - Every vendor's catalog immediately shows the product as hidden (no listing row = not published).
 
 ### 3.3 Update master product
+
+The existing Admin product form loads its edit data from `GET /wholesale/central/products/:id`. The create and update routes also accept product metadata in `productFields`, related category levels, brand and product type in `relations`, and arrays for `specifications` and `attributeValues`. When the form sends `replaceVariants: true`, removed variants are marked deleted for future sales and historical references are retained.
 
 ```
 PATCH /wholesale/central/products/:productId
@@ -637,6 +651,8 @@ Both shops share `products.current_stock`. The first transaction to commit wins;
 ---
 
 ## 8. Schema and Migrations
+
+For a fresh local database, create the empty MySQL database and point the backend's database environment variables to it. Set `DATABASE_SYNCHRONIZE=true` for the initial local start so TypeORM creates the base and wholesale tables. Stop the server, set `DATABASE_SYNCHRONIZE=false`, and run `npm run migration:run` to record the wholesale migration. Provision an active Super Admin before creating the first MainVendor. For an existing database, keep synchronization disabled and run the migration directly.
 
 ### 8.1 New tables (migration `1796000000000-WholesaleCatalog`)
 

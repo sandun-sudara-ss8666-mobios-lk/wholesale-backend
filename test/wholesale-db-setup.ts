@@ -8,6 +8,7 @@ import { WholesaleCatalogService } from '../src/wholesale/wholesale-catalog.serv
 import { VendorService } from '../src/vendor/vendor.service';
 import { Vendor } from '../src/vendor/entities/vendor.entity';
 import { Product } from '../src/product/entities/product.entity';
+import { LegacyStorefrontService } from '../src/product/legacy-storefront.service';
 import { Orders } from '../src/orders/entities/order.entity';
 import { OrdersService } from '../src/orders/orders.service';
 import { ProductHistoryService } from '../src/product-history/product-history.service';
@@ -33,9 +34,33 @@ async function verify(db: DataSource) {
   );
   const central = new CentralService(db);
   const catalog = new WholesaleCatalogService(db);
+  const storefront = new LegacyStorefrontService(db, catalog);
   const admin = { id: 1, role: 'admin', roleType: 'admin' };
   const vendor = (id: number) => ({ id, role: 'vendor', roleType: 'vendor' });
-  await central.assign(admin, 1);
+  const accounts = await Promise.allSettled(
+    [1, 2].map((number) =>
+      central.createMainVendor(admin, {
+        f_name: 'Main',
+        l_name: 'Vendor',
+        email: `operator${number}@example.test`,
+        phone: `077000000${number}`,
+        password: 'qa-password',
+      }),
+    ),
+  );
+  const created = accounts.filter((account) => account.status === 'fulfilled');
+  assert.equal(created.length, 1);
+  const rejected = accounts.find((account) => account.status === 'rejected');
+  assert.equal(rejected.reason.status, 409);
+  const { vendorId } = created[0].value;
+  assert.equal(
+    (await db.query('SELECT id FROM shops WHERE vendorId=?', [vendorId]))
+      .length,
+    0,
+  );
+  await assert.rejects(central.write(vendor(2), { stock: 100 }), {
+    status: 403,
+  });
   const login = Object.assign(Object.create(VendorService.prototype), {
     vendorRepository: db.getRepository(Vendor),
   });
@@ -44,7 +69,7 @@ async function verify(db: DataSource) {
   await db.query(
     "UPDATE vendors SET wholesale_last_login='2026-11-23 09:00:00' WHERE id=2",
   );
-  const { product_id: id } = await central.write(vendor(1), {
+  const { product_id: id } = await central.write(vendor(vendorId), {
     title: 'Tea',
     stock: 1,
     wholesale: 50,
@@ -67,9 +92,17 @@ async function verify(db: DataSource) {
   );
   assert.equal((await catalog.read(2, {}, false, null, id)).published, false);
   await assert.rejects(catalog.read(2, {}, true, null, id), { status: 404 });
+  await assert.rejects(storefront.detail({ slug: 'shop-a', product_id: id }), {
+    status: 404,
+  });
+  assert.equal((await storefront.list({ slug: 'shop-a' })).total, 0);
   await assert.rejects(catalog.edit(2, id, vendor(3), { published: true }), {
     status: 403,
   });
+  await assert.rejects(catalog.edit(2, id, vendor(2), { stock: 100 }), { status: 400 });
+  await assert.rejects(catalog.edit(2, id, vendor(2), {
+    variants: [{ id: 1, sellingPrice: 75, stock: 100 }],
+  }), { status: 400, message: 'Variant listing accepts only id and sellingPrice' });
   await Promise.all(
     [1, 2].map(() => catalog.edit(2, id, vendor(2), { published: true })),
   );
@@ -93,6 +126,13 @@ async function verify(db: DataSource) {
   assert.equal(Number(a.sellingPrice), 75);
   assert.equal(Number(b.sellingPrice), 85);
   assert.equal('wholesale' in a, false);
+  assert.equal(
+    Number(
+      (await storefront.detail({ slug: 'shop-b', product_id: id })).unit_price,
+    ),
+    85,
+  );
+  assert.equal((await storefront.list({ slug: 'shop-a' })).data[0].name, 'Tea');
   const orders: OrdersService = Object.assign(
     Object.create(OrdersService.prototype),
     {

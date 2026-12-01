@@ -1,28 +1,39 @@
 import {
   Body,
   Controller,
+  Get,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
-  Put,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { CentralActor, CentralService } from './central.service';
+import { WholesaleCatalogService } from './wholesale-catalog.service';
+import { DataSource } from 'typeorm';
 
 @Controller('wholesale/central')
 @UseGuards(AuthGuard(['admin-jwt', 'vendor-jwt', 'vendor-gas']))
 export class CentralController {
-  constructor(private readonly service: CentralService) {}
+  constructor(private readonly service: CentralService, private readonly catalog: WholesaleCatalogService, private readonly db: DataSource) {}
 
-  @Put('operator')
-  assign(
-    @Req() req: { user: CentralActor },
-    @Body('vendorId') vendorId: number,
-  ) {
-    return this.service.assign(req.user, vendorId);
+  @Get('products')
+  async list(@Req() req: { user: CentralActor }, @Query() query: Record<string, string>) {
+    await this.db.transaction(tx => this.service.authorize(tx, req.user));
+    return this.catalog.read(0, query, false);
+  }
+
+  @Post('operator')
+  createMainVendor(@Req() req: { user: CentralActor }, @Body() body: unknown) {
+    return this.service.createMainVendor(req.user, body);
+  }
+
+  @Get('products/:id')
+  detail(@Req() req: { user: CentralActor }, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.detail(req.user, id);
   }
 
   @Post('products')

@@ -35,6 +35,9 @@ import { OfferCode } from 'src/offer/entities/offer-code.entity';
 @Entity('vendors') // Table name in the database
 @Index('UQ_vendor_external_ref_id', ['externalRefId'], { unique: true })
 export class Vendor extends Auditable {
+  @Column({ type: 'datetime', precision: 6, nullable: true, select: false })
+  wholesale_last_login: Date | null;
+
   @PrimaryGeneratedColumn()
   id: number;
 

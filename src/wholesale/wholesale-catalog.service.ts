@@ -167,6 +167,10 @@ export class WholesaleCatalogService {
   private async editVariants(db: EntityManager,shopId: number,id: string,variants: any[]) {
     if (!Array.isArray(variants) || variants.length>200) throw new BadRequestException('Invalid variants');
     for (const entry of variants) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry) ||
+          !Object.prototype.hasOwnProperty.call(entry, 'sellingPrice') ||
+          Object.keys(entry).some(key => !['id', 'sellingPrice'].includes(key)))
+        throw new BadRequestException('Variant listing accepts only id and sellingPrice');
       const variant=positive(entry?.id,'variant');
       const [row]=await db.query('SELECT wholesale FROM wholesale_variant WHERE product_id=? AND variant_id=?',[id,variant]);
       if (!row) throw new BadRequestException('Variant does not belong to product');

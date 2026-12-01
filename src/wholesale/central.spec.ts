@@ -33,6 +33,18 @@ describe('central catalog input', () => {
       centralInput({ variants: [{ id: 1, stock: 0 }] }, false).variants,
     ).toEqual([{ id: 1, stock: 0 }]);
   });
+  it('accepts the shared editor metadata and rejects inventory fields in its metadata object', () => {
+    expect(centralInput({
+      ...product,
+      productFields: { short_description: 'Loose leaf', is_buy_enabled: true },
+      relations: { product_type: 2, brand: null },
+      specifications: [{ name: 'Weight', value: '250g' }],
+      attributeValues: [{ attributeId: 1, values: ['Large'] }],
+      variants: [],
+      replaceVariants: true,
+    }, true).relations).toEqual({ product_type: 2, brand: null });
+    expect(() => centralInput({ productFields: { current_stock: 100 } }, false)).toThrow();
+  });
 });
 
 import { CentralService } from './central.service';
@@ -66,7 +78,10 @@ describe('central catalog access boundaries', () => {
   it('rejects attempts to assign oneself as operator from a vendor account', async () => {
     const { service } = serviceWithRows([{ id: 1 }]);
     await expect(
-      service.assign({ id: 1, role: 'vendor', roleType: 'vendor' }, 1),
+      service.createMainVendor(
+        { id: 1, role: 'vendor', roleType: 'vendor' },
+        {},
+      ),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
   it('refuses edits when a product has no wholesale membership', async () => {

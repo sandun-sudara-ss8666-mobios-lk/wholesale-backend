@@ -11,7 +11,7 @@ describe('vendor login and refresh', () => {
     const withLoginCutoff = jest.fn((_id, issue) => issue(cutoffs.shift()));
     const service = new AuthService(
       null,
-      { withLoginCutoff } as any,
+      { withLoginCutoff, isMainVendor: async () => false } as any,
       null,
       null,
       null,
