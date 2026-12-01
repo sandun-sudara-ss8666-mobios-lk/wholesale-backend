@@ -1,11 +1,8 @@
-import { UseGuards } from '@nestjs/common';
-import { WholesaleManagementGuard } from 'src/auth/guards/wholesale-management.guard';
 import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
 import { CombinationAttributeValueService } from './combination-attribute-value.service';
 import { CreateCombinationAttributeValueDto } from './dto/create-combination-attribute-value.dto';
 import { UpdateCombinationAttributeValueDto } from './dto/update-combination-attribute-value.dto';
 
-@UseGuards(WholesaleManagementGuard)
 @Controller('combination-attribute-value')
 export class CombinationAttributeValueController {
   constructor(private readonly combinationAttributeValueService: CombinationAttributeValueService) {}

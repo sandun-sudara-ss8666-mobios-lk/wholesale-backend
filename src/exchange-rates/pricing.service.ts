@@ -1,6 +1,7 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { lockCatalog } from '../wholesale/catalog-stock';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository } from 'typeorm';
+import { EntityManager, In, Repository } from 'typeorm';
 import { createHash } from 'crypto';
 import { Product } from '../product/entities/product.entity';
 import { ProductAttributeCombination } from '../product-attribute-combination/entities/product-attribute-combination.entity';
@@ -18,7 +19,6 @@ export class PricingService {
   ) {}
   async quote(
     input: {
-      shop_slug: string;
       product: Array<{
         product_id: string;
         variation_id?: number;
@@ -28,8 +28,6 @@ export class PricingService {
     },
     manager?: EntityManager,
   ) {
-    if (typeof input.shop_slug !== 'string' || !input.shop_slug.trim() || input.shop_slug.length > 255)
-      throw new BadRequestException('Shop slug is required.');
     if (
       !Array.isArray(input.product) ||
       !input.product.length ||
@@ -54,12 +52,26 @@ export class PricingService {
         throw new BadRequestException('Invalid checkout item.');
     }
     const repo = manager?.getRepository(Product) || this.products;
-    const db = manager || this.products.manager;
-    const shop = await db.findOne(Shop, {
-      where: { slug: input.shop_slug, is_deleted: false },
-      ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+    if (manager) {
+      // Every stock writer locks the catalog before its shop listings.
+      const listings = await repo.find({
+        select: { catalog_product_id: true },
+        where: { id: In(input.product.map(item => item.product_id)) },
+      });
+      const ids = [...new Set(listings.map(p => p.catalog_product_id).filter(Boolean))].sort();
+      for (const id of ids) await lockCatalog(manager, id);
+    }
+    const first = await repo.findOne({
+      where: { id: input.product[0].product_id },
+      relations: ['shop'],
     });
-    if (!shop) throw new BadRequestException('Shop not found.');
+    if (!first?.shop) throw new BadRequestException('Product shop not found.');
+    const shop = manager
+      ? await manager.findOne(Shop, {
+          where: { id: first.shop.id },
+          lock: { mode: 'pessimistic_write' },
+        })
+      : first.shop;
     const target = shop.display_currency || 'LKR';
     const saved = manager
       ? await manager.findOne(ExchangeRateSet, {
@@ -68,8 +80,7 @@ export class PricingService {
         })
       : await this.ratesService.snapshot();
     const rates = { ...(saved?.rates || {}), LKR: '1' };
-    const lines: (ReturnType<typeof priceLine> & { name: string; description: string; thumbnail: string })[] = [];
-    const minimumTotals: string[] = [];
+    const lines: ReturnType<typeof priceLine>[] = [];
     const seen = new Set<string>();
     const quantities = new Map<string, number>();
     for (const item of [...input.product].sort((a, b) =>
@@ -80,6 +91,7 @@ export class PricingService {
       seen.add(key);
       const product = await repo.findOne({
         where: { id: item.product_id },
+        relations: ['shop'],
         ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
       });
       if (
@@ -87,7 +99,8 @@ export class PricingService {
         product.is_deleted ||
         Number(product.status) !== 1 ||
         product.is_approved !== 'APPROVED' ||
-        !product.is_buy_enabled
+        !product.is_buy_enabled ||
+        product.shop?.id !== shop.id
       )
         throw new BadRequestException(
           'Checkout must contain available products from one shop.',
@@ -122,40 +135,17 @@ export class PricingService {
         Number(product.current_stock) < productQuantity ||
         Number(variation?.stock ?? product.current_stock) < item.qty
       )
-        throw new ConflictException('Insufficient stock.');
-      const rows = await db.query(
-        `SELECT l.title, l.description, l.images,
-                COALESCE(l.selling_price, c.retail) AS base_price, c.wholesale AS base_floor,
-                v.variant_id, COALESCE(p.selling_price, v.retail) AS variant_price,
-                v.wholesale AS variant_floor
-         FROM wholesale_listing l JOIN wholesale_catalog c ON c.product_id = l.product_id
-         LEFT JOIN wholesale_variant v ON v.product_id = c.product_id
-         LEFT JOIN wholesale_variant_price p ON p.shop_id = l.shop_id
-           AND p.product_id = l.product_id AND p.variant_id = v.variant_id
-         WHERE l.shop_id = ? AND l.product_id = ? AND l.published = 1
-         ORDER BY v.variant_id${manager ? ' FOR UPDATE' : ''}`,
-        [shop.id, product.id],
+        throw new BadRequestException('Insufficient stock.');
+      lines.push(
+        priceLine(
+          product,
+          variation,
+          item.qty,
+          target,
+          rates,
+          (input.shipping_method || 'DELIVERY') === 'DELIVERY',
+        ),
       );
-      if (!rows.length) throw new BadRequestException('Product is not published in this shop.');
-      const row = rows.find(row => (row.variant_id ?? null) === (variation?.id ?? null));
-      if (!row) throw new BadRequestException('Select an available catalog variation.');
-      const amount = variation ? row.variant_price : row.base_price;
-      const floor = new D(variation ? row.variant_floor : row.base_floor);
-      if (new D(amount).lt(floor) || floor.lt(0))
-        throw new BadRequestException('The listing price is invalid.');
-      const line = priceLine(
-        { ...product, unit_price: amount, price_currency: 'LKR' },
-        variation ? { ...variation, price: amount } : null,
-        item.qty, target, rates, (input.shipping_method || 'DELIVERY') === 'DELIVERY',
-      );
-      const minimum = new D(roundMoney(floor.mul(line.rate), target)).mul(item.qty);
-      if (new D(line.subtotal).minus(line.discount).lt(minimum))
-        throw new BadRequestException('The discount exceeds the available price reduction.');
-      minimumTotals.push(minimum.toString());
-      const images = typeof row.images === 'string' ? JSON.parse(row.images) : row.images;
-      lines.push({ ...line, name: row.title ?? product.name, description: row.description ?? product.description,
-        thumbnail: images?.[0] ?? product.thumbnail });
-
     }
     const sum = (
       key: 'subtotal' | 'discount' | 'tax' | 'shipping' | 'processing_fee',
@@ -175,7 +165,6 @@ export class PricingService {
       groups.set(line.source_currency, group);
     }
     return {
-      minimumTotals,
       shop_id: shop.id,
       currency: target,
       rate_version: saved?.version ?? 0,

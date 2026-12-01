@@ -48,7 +48,7 @@ export class VendorGasStrategy extends PassportStrategy(Strategy, 'vendor-gas') 
       const gasJson = await gasRes.json();
       const userPayload = gasJson?.data?.user?.payload;
 
-      if (!userPayload || userPayload.role !== 'vendor') {
+      if (!userPayload) {
         // Bad payload from GAS → also fail silently for this strategy
         return null;
       }
@@ -56,7 +56,6 @@ export class VendorGasStrategy extends PassportStrategy(Strategy, 'vendor-gas') 
       // Successful GAS validation → return a vendor-style user object
       return {
         id: userPayload.id,
-        previousLoginAt: userPayload.previousLoginAt,
         email: userPayload.email,
         role: 'vendor',
         roleType: userPayload.roleType || 'vendor',

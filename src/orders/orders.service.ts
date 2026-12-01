@@ -1,3 +1,4 @@
+import { changeCatalogStock } from '../wholesale/catalog-stock';
 import { PricingService } from '../exchange-rates/pricing.service';
 import { D, roundMoney, allocateMoney } from '../exchange-rates/money';
 import { Shop } from '../shop/entities/shop.entity';
@@ -559,7 +560,7 @@ export class OrdersService {
     const effectiveUserId = Number(user?.id ?? user?.user_id ?? user?.guest_id ?? createOrderDto.user_id ?? createOrderDto.guest_id);
 
     // ── 2. Validate Essential Params ────────────────────────────────────────
-    validateParams(createOrderDto, ['billing', 'product', 'payment_method', 'shop_slug', 'quote_token']);
+    validateParams(createOrderDto, ['billing', 'product', 'payment_method']);
 
     const isDeliver = (createOrderDto.shipping_method ?? 'DELIVERY') === 'DELIVERY';
 
@@ -786,7 +787,6 @@ export class OrdersService {
     order: Orders, userId: number | null, checkoutSource: CHECKOUT_SOURCE,
     isDeliver: boolean, actor: any, manager: EntityManager, quote: any,
   ): Promise<void> {
-    const shop = await manager.findOneOrFail(Shop, { where: { id: quote.shop_id }, relations: ['vendor'] });
     for (const item of items) {
       const product = await manager.findOne(Product, {
         where: { id: item.product_id },
@@ -794,16 +794,16 @@ export class OrdersService {
       });
       const line = quote.lines.find(row => row.product_id === item.product_id && (row.variation_id || 0) === (item.variation_id || 0));
       product.order_count = (product.order_count || 0) + item.qty;
-      product.current_stock -= item.qty;
-      await manager.save(Product, product);
-      if (shop.vendor?.id) await manager.increment(Vendor, { id: shop.vendor.id }, 'order_count', 1);
-      if (item.variation_id) await manager.decrement(ProductAttributeCombination, { id: item.variation_id }, 'stock', item.qty);
-      const history = await this.productHistoryService.cloneProductToHistory({
-        ...product, shop, name: line.name, description: line.description, thumbnail: line.thumbnail,
-        price_currency: 'LKR', unit_price: Number(line.source_unit_price),
-        combination: product.combination.filter(comb => comb.id === item.variation_id)
-          .map(comb => ({ ...comb, price: Number(line.source_unit_price) })),
-      }, manager);
+      if (product.catalog_product_id) {
+        await changeCatalogStock(manager, product, item.variation_id, -item.qty);
+        await manager.increment(Product, { id: product.id }, 'order_count', item.qty);
+      } else {
+        product.current_stock -= item.qty;
+        await manager.save(Product, product);
+      }
+      if (product.shop?.vendor?.id) await manager.increment(Vendor, { id: product.shop.vendor.id }, 'order_count', 1);
+      if (!product.catalog_product_id && item.variation_id) await manager.decrement(ProductAttributeCombination, { id: item.variation_id }, 'stock', item.qty);
+      const history = await this.productHistoryService.cloneProductToHistory(product, manager);
       const ordered = manager.create(OrderProduct, {
         orders: order, product: history, qty: item.qty,
         purchase_price: Number(line.purchase_price), discount_amount: Number(line.discount_amount),
@@ -821,13 +821,11 @@ export class OrdersService {
   }
 
   async quote(dto: CreateOrderDto, manager?: EntityManager) {
-    const { minimumTotals, ...quote } = await this.pricingService.quote({ shop_slug: dto.shop_slug, product: await this.resolveProductsToOrder(dto), shipping_method: dto.shipping_method }, manager);
+    const quote = await this.pricingService.quote({ product: await this.resolveProductsToOrder(dto), shipping_method: dto.shipping_method }, manager);
     const code = dto.offer_code?.trim().toUpperCase();
     const offer = code ? await this.offerService.validateOfferCode({ code, items: dto.product } as any, Number(quote.subtotal), manager) : null;
     const orderDiscount = roundMoney(D.min(offer?.discount_amount || 0, new D(quote.subtotal).minus(quote.discount)), quote.currency);
     const allocations = allocateMoney(orderDiscount, quote.lines.map(line => new D(line.subtotal).minus(line.discount).toString()), quote.currency);
-    if (quote.lines.some((line, i) => new D(line.subtotal).minus(line.discount).minus(allocations[i]).lt(minimumTotals[i])))
-      throw new BadRequestException('The offer exceeds the available price reduction.');
     const lines = quote.lines.map((line, index) => ({ ...line, order_discount_amount: allocations[index] }));
     const result = { ...quote, lines, offer_code: code || null, order_discount: orderDiscount, total: roundMoney(D.max(0, new D(quote.total).minus(orderDiscount)), quote.currency) };
     return { ...result, quote_token: this.pricingService.token(result) };

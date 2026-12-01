@@ -1,4 +1,3 @@
-import { WholesaleManagementGuard } from 'src/auth/guards/wholesale-management.guard';
 import {
   Controller,
   Get,
@@ -18,7 +17,6 @@ import { handleApiResponse } from 'src/common/helpers/response.helper';
 import { Roles } from 'src/auth/decorators/roles.decorator';
 import { UnifiedRolesGuard } from 'src/auth/guards/unified-roles.guard';
 
-@UseGuards(WholesaleManagementGuard)
 @Controller('quotation-requests')
 @UseGuards(UnifiedRolesGuard)
 export class QuotationRequestsController {

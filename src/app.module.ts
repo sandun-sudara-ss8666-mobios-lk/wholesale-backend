@@ -1,4 +1,6 @@
-import { WholesaleModule } from './wholesale/wholesale.module';
+import { CatalogProduct, CatalogNotification } from './wholesale/catalog.entity';
+import { CatalogController } from './wholesale/catalog.controller';
+import { CatalogService } from './wholesale/catalog.service';
 import { ExchangeRatesModule } from './exchange-rates/exchange-rates.module';
 import {MiddlewareConsumer, Module, NestModule} from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
@@ -85,7 +87,6 @@ import { SearchDataModule } from './search-data/search-data.module';
 import { OfferModule } from './offer/offer.module';
 @Module({
   imports: [
-    WholesaleModule,
     ExchangeRatesModule,
     LoggerModule,
     // ServeStaticModule.forRoot({
@@ -100,6 +101,7 @@ import { OfferModule } from './offer/offer.module';
         return configurationService.databaseConnectionOptions;
       },
     }),
+    TypeOrmModule.forFeature([CatalogProduct, CatalogNotification]),
     AdminModule,
     AdminRoleModule,
     AuthModule,
@@ -173,8 +175,8 @@ import { OfferModule } from './offer/offer.module';
     ServiceProviderModule,
     SearchDataModule,
   ],
-  controllers: [AppController],
-  providers: [AppService, AdminJwtStrategy, VendorJwtStrategy, OrderProductService],
+  controllers: [CatalogController, AppController],
+  providers: [CatalogService, AppService, AdminJwtStrategy, VendorJwtStrategy, OrderProductService],
 })
 export class AppModule implements NestModule {
   constructor(private readonly logger: CustomLoggerService) {

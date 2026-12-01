@@ -1,11 +1,8 @@
-import { UseGuards } from '@nestjs/common';
-import { WholesaleManagementGuard } from 'src/auth/guards/wholesale-management.guard';
 import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
 import { ProductImageService } from './product-image.service';
 import { CreateProductImageDto } from './dto/create-product-image.dto';
 import { UpdateProductImageDto } from './dto/update-product-image.dto';
 
-@UseGuards(WholesaleManagementGuard)
 @Controller('product-image')
 export class ProductImageController {
   constructor(private readonly productImageService: ProductImageService) {}

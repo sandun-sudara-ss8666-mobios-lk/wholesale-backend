@@ -1,11 +1,8 @@
-import { UseGuards } from '@nestjs/common';
-import { WholesaleManagementGuard } from 'src/auth/guards/wholesale-management.guard';
 import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
 import { ProductAttributeValueService } from './product-attribute-value.service';
 import { CreateProductAttributeValueDto } from './dto/create-product-attribute-value.dto';
 import { UpdateProductAttributeValueDto } from './dto/update-product-attribute-value.dto';
 
-@UseGuards(WholesaleManagementGuard)
 @Controller('product-attribute-value')
 export class ProductAttributeValueController {
   constructor(private readonly productAttributeValueService: ProductAttributeValueService) {}

@@ -28,7 +28,7 @@ export class ProductAttributeCombination {
     @Column()
     image: string;
 
-    @Column()
+    @Column({ type: 'double' })
     price: number;
 
     @Column()

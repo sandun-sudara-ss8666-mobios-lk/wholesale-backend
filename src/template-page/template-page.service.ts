@@ -3,7 +3,6 @@
 /* eslint-disable prettier/prettier */
 import {
   BadRequestException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -29,9 +28,6 @@ export class TemplatePageService {
   ) {}
 
   async create(dto: CreateTemplatePageDto, user: any): Promise<TemplatePage> {
-    if (user.role === 'vendor' && (user.main_vendor || Number(dto.vendor_id) !== Number(user.id))) {
-      throw new ForbiddenException('Select your own shop.');
-    }
     const vendor = dto.vendor_id
       ? await this.vendorRepo.findOneBy({ id: dto.vendor_id })
       : null;
@@ -100,10 +96,6 @@ export class TemplatePageService {
 
       if (!templatePage) {
         throw new NotFoundException('Template page not found or already deleted');
-      }
-
-      if (user.role === 'vendor' && (user.main_vendor || templatePage.vendor?.id !== user.id)) {
-        throw new ForbiddenException('Select your own shop.');
       }
 
       // Soft delete

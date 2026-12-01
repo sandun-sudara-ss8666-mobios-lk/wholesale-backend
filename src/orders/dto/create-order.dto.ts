@@ -9,10 +9,6 @@ import { CHECKOUT_SOURCE, PAYMENT_METHOD } from 'src/utils/types';
 export class CreateOrderDto {
   @IsOptional()
   @IsString()
-  shop_slug?: string;
-
-  @IsOptional()
-  @IsString()
   quote_token?: string;
   // ── User / Guest Identifiers ─────────────────────────────────────────────
   @IsOptional()

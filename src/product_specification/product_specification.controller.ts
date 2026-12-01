@@ -1,11 +1,8 @@
-import { UseGuards } from '@nestjs/common';
-import { WholesaleManagementGuard } from 'src/auth/guards/wholesale-management.guard';
 import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
 import { ProductSpecificationService } from './product_specification.service';
 import { CreateProductSpecificationDto } from './dto/create-product_specification.dto';
 import { UpdateProductSpecificationDto } from './dto/update-product_specification.dto';
 
-@UseGuards(WholesaleManagementGuard)
 @Controller('product-specification')
 export class ProductSpecificationController {
   constructor(private readonly productSpecificationService: ProductSpecificationService) {}

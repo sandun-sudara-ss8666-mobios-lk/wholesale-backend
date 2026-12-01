@@ -1,4 +1,3 @@
-import { Product } from 'src/product/entities/product.entity';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CreateShopDto } from './dto/create-shop.dto';
 import { UpdateShopDto } from './dto/update-shop.dto';
@@ -94,10 +93,6 @@ export class ShopService {
     const shop = await shopRepository.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
     if (!shop) {
       throw new NotFoundException('Shop not found');
-    }
-    if (!user || (user.role !== 'admin' && (user.role !== 'vendor' || user.main_vendor ||
-        !(await shopRepository.exists({ where: { id, vendor: { id: user.id } } }))))) {
-      throw new ForbiddenException('Select your own shop.');
     }
     shop.currency_locked = await this.isCurrencyLocked(shop, manager);
 
@@ -214,8 +209,7 @@ export class ShopService {
       const query = this.shopRepository
         .createQueryBuilder('shop')
         .leftJoinAndSelect('shop.banners', 'shop_banner') // LEFT JOIN to include shops without banners
-        .innerJoin('wholesale_listing', 'listing', 'listing.shop_id = shop.id AND listing.published = 1')
-        .innerJoin(Product, 'product', 'product.id = listing.product_id')
+        .innerJoin('shop.products', 'product') // INNER JOIN because a shop must have products
         .innerJoin('product.category', 'category')
         .where('category.id = :category_id', { category_id })
         .orderBy('shop_banner.id', 'DESC')

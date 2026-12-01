@@ -12,6 +12,9 @@ import { ProductAttributeCombinationHistory } from "src/product-history/entities
 export class OrderProduct {
 
 
+    @Column({ default: false })
+    catalog_stock_restored: boolean;
+
     @PrimaryGeneratedColumn()
     id: number;
 

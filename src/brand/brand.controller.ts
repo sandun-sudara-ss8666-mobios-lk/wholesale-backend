@@ -1,4 +1,3 @@
-import { WholesaleManagementGuard } from 'src/auth/guards/wholesale-management.guard';
 import {
   Controller,
   Get,
@@ -28,7 +27,6 @@ export class BrandController {
   constructor(private readonly brandService: BrandService) {}
 
   @UseGuards(AdminJwtGuard)
-  @UseGuards(WholesaleManagementGuard)
   @Post('create')
   async create(@Body() createBrandDto: CreateBrandDto) {
     try {
@@ -144,7 +142,6 @@ export class BrandController {
   }
 
   @UseGuards(AdminJwtGuard)
-  @UseGuards(WholesaleManagementGuard)
   @Post('update')
   async update(
     @Body('id') id: number,
@@ -171,7 +168,6 @@ export class BrandController {
   }
 
   @UseGuards(AdminJwtGuard)
-  @UseGuards(WholesaleManagementGuard)
   @Post('delete')
   async remove(@Body('id') id: number) {
     try {

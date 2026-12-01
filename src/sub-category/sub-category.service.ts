@@ -1,4 +1,3 @@
-import { Shop } from 'src/shop/entities/shop.entity';
 import {
   BadRequestException,
   Injectable,
@@ -250,8 +249,7 @@ export class SubCategoryService {
     if (vendor_id) {
       query
         .innerJoin('subCategory.products', 'product') // if you have a relation `subCategory.products`
-        .innerJoin('wholesale_listing', 'listing', 'listing.product_id = product.id AND listing.published = 1')
-        .innerJoin(Shop, 'shop', 'shop.id = listing.shop_id')
+        .innerJoin('product.shop', 'shop')
         .innerJoin('shop.vendor', 'vendor')
         .andWhere('vendor.id = :vendor_id', { vendor_id });
     }

@@ -1,11 +1,8 @@
-import { UseGuards } from '@nestjs/common';
-import { WholesaleManagementGuard } from 'src/auth/guards/wholesale-management.guard';
 import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
 import { ProductHistoryService } from './product-history.service';
 import { CreateProductHistoryDto } from './dto/create-product-history.dto';
 import { UpdateProductHistoryDto } from './dto/update-product-history.dto';
 
-@UseGuards(WholesaleManagementGuard)
 @Controller('product-history')
 export class ProductHistoryController {
   constructor(private readonly productHistoryService: ProductHistoryService) {}

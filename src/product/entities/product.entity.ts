@@ -28,8 +28,15 @@ import { BundleProduct } from 'src/bundle-product/entities/bundle-product.entity
 @Index('IDX_products_search_fulltext', ['name', 'search_tag'], {
   fulltext: true,
 })
+@Index('UQ_catalog_shop', ['catalog_product_id', 'shop'], { unique: true })
 @Entity('products')
 export class Product extends Auditable{
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  catalog_product_id: string | null;
+
+  @Column({ type: 'json', nullable: true, select: false })
+  catalog_details: Record<string, any> | null;
+
   @PrimaryGeneratedColumn('uuid')
   id: string;
 

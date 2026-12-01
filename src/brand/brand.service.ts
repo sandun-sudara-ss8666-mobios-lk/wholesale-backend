@@ -1,4 +1,3 @@
-import { Shop } from 'src/shop/entities/shop.entity';
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -34,8 +33,7 @@ export class BrandService {
     if (vendorId) {
       query
         .innerJoin('brand.products', 'product')
-        .innerJoin('wholesale_listing', 'listing', 'listing.product_id = product.id AND listing.published = 1')
-        .innerJoin(Shop, 'shop', 'shop.id = listing.shop_id')
+        .innerJoin('product.shop', 'shop')
         .innerJoin('shop.vendor', 'vendor')
         .andWhere('vendor.id = :vendorId', { vendorId })
         .andWhere('product.is_deleted = false')

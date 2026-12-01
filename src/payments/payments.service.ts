@@ -1,3 +1,5 @@
+import { OrderProduct } from '../order-product/entities/order-product.entity';
+import { changeCatalogStock } from '../wholesale/catalog-stock';
 import {
   BadRequestException,
   Injectable,
@@ -566,10 +568,8 @@ export class PaymentsService {
             await this.orderRepository.save(order);
 
             // 2. Return products back to cart
-            await this.returnProductsToCart(order.id, payment.user.id);
-
-            // 3. Restore product stock
             await this.restoreProductStock(order);
+            if (payment.user) await this.returnProductsToCart(order.id, payment.user.id);
           }
       }
     }
@@ -671,8 +671,8 @@ export class PaymentsService {
         if (order) {
           order.payment_status = PAYMENT_STATUS.UNPAID;
           await this.orderRepository.save(order);
-          await this.returnProductsToCart(order.id, payment.user.id);
           await this.restoreProductStock(order);
+          if (payment.user) await this.returnProductsToCart(order.id, payment.user.id);
         }
       }
     }
@@ -762,6 +762,16 @@ export class PaymentsService {
   private async restoreProductStock(order: Orders) {
     console.log('restoreProductStock called with order:', order);
     for (const orderProduct of order.orderProducts) {
+      const listing = await this.productRepository.findOne({
+        where: { id: orderProduct.product.original_product_id }, relations: ['combination'],
+      });
+      if (listing?.catalog_product_id) {
+        await this.productRepository.manager.transaction(async manager => {
+          const claimed = await manager.update(OrderProduct, { id: orderProduct.id, catalog_stock_restored: false }, { catalog_stock_restored: true });
+          if (claimed.affected) await changeCatalogStock(manager, listing, orderProduct.productAttributeCombination?.original_variation_id ?? null, orderProduct.qty);
+        });
+        continue;
+      }
       if (orderProduct.productAttributeCombination) {
         // Restore variation stock
         const variation = await this.productAttributeCombinationRepository.findOne({

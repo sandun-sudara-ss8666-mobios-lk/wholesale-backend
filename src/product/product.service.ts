@@ -1623,8 +1623,8 @@ export class ProductService {
     }
 
     // Increase view count
+    await this.productRepository.increment({ id: product.id }, 'view_count', 1);
     product.view_count += 1;
-    await this.productRepository.save(product);
 
     // Check if the product is in the user's wishlist
     let isWishList = false;
@@ -1653,6 +1653,9 @@ export class ProductService {
       where: {id: id},
       relations: ['combination', 'attributeValue', 'attributeValue.attribute', 'shop.vendor'],
     });
+    if (product?.catalog_product_id) {
+      throw new BadRequestException('Manage this listing through the wholesale catalog.');
+    }
     product.status = status=='ACTIVE'?1:0;
     await this.productRepository.save(product);
 
@@ -1669,6 +1672,9 @@ export class ProductService {
       throw new NotFoundException('Product not found or already deleted');
     }
 
+    if (product?.catalog_product_id) {
+      throw new BadRequestException('Manage this listing through the wholesale catalog.');
+    }
     product.is_approved = is_approved;
     await this.productRepository.save(product);
 
@@ -1681,6 +1687,9 @@ export class ProductService {
       where: {id: id},
       relations: ['shop', 'shop.vendor'],
     });
+    if (product?.catalog_product_id) {
+      throw new BadRequestException('Manage this listing through the wholesale catalog.');
+    }
     if(product.shop.vendor.id){
       await this.vendorService.updateVendorProductCount(
           product.shop.vendor.id,
@@ -1703,6 +1712,10 @@ export class ProductService {
 
     if (!product) {
       throw new NotFoundException('Product not found.');
+    }
+
+    if (product.catalog_product_id) {
+      throw new BadRequestException('Edit this listing through the wholesale catalog.');
     }
 
     const baseSlug = createProductDto.name
@@ -2131,6 +2144,9 @@ export class ProductService {
       throw new NotFoundException('Product not found.');
     }
 
+    if (product?.catalog_product_id) {
+      throw new BadRequestException('Manage this listing through the wholesale catalog.');
+    }
     const vendor = product.shop?.vendor;
 
     if (!vendor || vendor.is_deleted || vendor.status !== 'ACTIVE') {

@@ -1,5 +1,3 @@
-import { WholesaleModule } from '../wholesale/wholesale.module';
-import { LegacyStorefrontService } from './legacy-storefront.service';
 import { Module } from '@nestjs/common';
 import { ProductService } from './product.service';
 import { ProductController } from './product.controller';
@@ -29,7 +27,7 @@ import { SubscriptionPlan } from 'src/subscription-plan/entities/subscription-pl
 import { BundlePackageVendor } from 'src/bundle-package-vendor/entities/bundle-package-vendor.entity';
 
 @Module({
-  imports: [WholesaleModule, TypeOrmModule.forFeature([
+  imports: [TypeOrmModule.forFeature([
       Product,
     Attribute,
     AttributeValue,
@@ -50,7 +48,7 @@ import { BundlePackageVendor } from 'src/bundle-package-vendor/entities/bundle-p
     SubscriptionPlan,
     BundlePackageVendor]), VendorModule],
   controllers: [ProductController],
-  providers: [LegacyStorefrontService, ProductService,IsEntityExistConstraint],
+  providers: [ProductService,IsEntityExistConstraint],
   exports: [ProductService],
 })
 export class ProductModule {}

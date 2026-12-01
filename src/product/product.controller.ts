@@ -1,5 +1,3 @@
-import { LegacyStorefrontService } from './legacy-storefront.service';
-import { WholesaleManagementGuard } from 'src/auth/guards/wholesale-management.guard';
 /* eslint-disable prettier/prettier */
 import {
     Body,
@@ -23,12 +21,11 @@ import { Public } from 'src/auth/decorators/public.decorator';
 @Controller('products')
 @UseGuards(UnifiedRolesGuard)
 export class ProductController {
-    constructor(private readonly productService: ProductService, private readonly storefront: LegacyStorefrontService) {
+    constructor(private readonly productService: ProductService) {
     }
 
 
-    @UseGuards(WholesaleManagementGuard)
-  @Post('create')
+    @Post('create')
     @Roles('admin', 'vendor')
     async createProduct(
         @Req() req: any,
@@ -58,8 +55,7 @@ export class ProductController {
 
     }
 
-    @UseGuards(WholesaleManagementGuard)
-  @Post('update')
+    @Post('update')
     @Roles('admin', 'vendor')
     async updateProduct(
         @Req() req: any,
@@ -96,11 +92,29 @@ export class ProductController {
         @Req() req: any,
         @Body() productDto: ProductDto,
     ): Promise<any> {
-        return handleApiResponse('Products listed successfully', HttpStatus.OK, await this.storefront.list(productDto), null);
+        try {
+            const payload = await this.productService.listProduct(
+                productDto
+            );
+            return handleApiResponse(
+                'Products list successfully',
+                HttpStatus.CREATED,
+                payload,
+                null,
+            );
+        } catch (error) {
+            console.error('Error list products:', error);
+            return handleApiResponse(
+                'Failed to list products',
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                null,
+                error,
+            );
+        }
+
     }
 
-    @UseGuards(WholesaleManagementGuard)
-  @Post('export')
+    @Post('export')
     @Roles('admin', 'vendor')
     async exportProductsToExcel(
         @Body() productDto: ProductDto,
@@ -133,13 +147,33 @@ export class ProductController {
     @Public()
     async viewProduct(
         @Req() req: any,
-        @Body() body: ProductDto
+        @Body('product_id') id: string,
+        @Body('user_id') user_id: number
     ): Promise<any> {
-        return handleApiResponse('Product retrieved successfully', HttpStatus.OK, await this.storefront.detail(body), null);
+        try {
+            const payload = await this.productService.viewProduct(
+                id,
+                user_id
+            );
+            return handleApiResponse(
+                'Products viewed successfully',
+                HttpStatus.CREATED,
+                payload,
+                null,
+            );
+        } catch (error) {
+            console.error('Error view products:', error);
+            return handleApiResponse(
+                'Failed to view products',
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                null,
+                error,
+            );
+        }
+
     }
 
-    @UseGuards(WholesaleManagementGuard)
-  @Post('status/update')
+    @Post('status/update')
     @Roles('admin', 'vendor')
     async productStatusUpdate(
         @Req() req: any,
@@ -168,8 +202,7 @@ export class ProductController {
 
     }
 
-    @UseGuards(WholesaleManagementGuard)
-  @Post('approval')
+    @Post('approval')
     @Roles('admin', 'vendor')
     async productApproval(
         @Req() req: any,
@@ -199,8 +232,7 @@ export class ProductController {
     }
 
 
-    @UseGuards(WholesaleManagementGuard)
-  @Post('delete')
+    @Post('delete')
     @Roles('admin', 'vendor')
     async deleteProduct(
         @Req() req: any,
@@ -231,15 +263,29 @@ export class ProductController {
     @Post('category/suggestions')
     @Public()
     async getSuggestedCategories(
-        @Body() body: ProductDto,
+        @Body('product_id') product_id: string,
+        @Body('limit') limit: number,
     ): Promise<any> {
-        const product = await this.storefront.detail(body);
-        const categories = product.categoryId ? [{ id: product.categoryId, type: 'category' }] : [];
-        return handleApiResponse('Category suggestions retrieved successfully', HttpStatus.OK, categories, null);
+        try {
+        const categories = await this.productService.getSuggestedCategories(product_id, limit);
+        return handleApiResponse(
+            'Category suggestions retrieved successfully',
+            HttpStatus.OK,
+            categories,
+            null,
+        );
+        } catch (error) {
+        console.error('Error fetching category suggestions:', error);
+        return handleApiResponse(
+            'Failed to retrieve category suggestions',
+            HttpStatus.INTERNAL_SERVER_ERROR,
+            null,
+            error,
+        );
+        }
     }
 
-    @UseGuards(WholesaleManagementGuard)
-  @Post('move/bin')
+    @Post('move/bin')
     @Roles('admin', 'vendor')
     async moveToRecycleBin(
         @Body('product_id') id: string

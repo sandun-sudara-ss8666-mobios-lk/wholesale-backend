@@ -1,5 +1,3 @@
-import { UseGuards } from '@nestjs/common';
-import { WholesaleManagementGuard } from 'src/auth/guards/wholesale-management.guard';
 import {
   Controller,
   Get,
@@ -20,7 +18,6 @@ import { extname } from 'path';
 import { diskStorage } from 'multer';
 import { FileInterceptor } from '@nestjs/platform-express';
 
-@UseGuards(WholesaleManagementGuard)
 @Controller('category-import')
 export class CategoryImportController {
   constructor(private readonly categoryImportService: CategoryImportService) {}

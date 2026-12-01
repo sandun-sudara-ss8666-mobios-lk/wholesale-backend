@@ -31,26 +31,17 @@ import { ShopBanner } from 'src/shop-banner/entities/shop-banner.entity';
 import { randomBytes } from 'crypto';
 import { ShopCertificateService } from './shop-certificate.service';
 import { Template } from 'src/template/entities/template.entity';
-import { WholesaleOperator } from 'src/wholesale/entities/wholesale.entity';
 
 @Injectable()
 export class VendorService {
-  isMainVendor(id: number): Promise<boolean> {
-    return this.dataSource.getRepository(WholesaleOperator).existsBy({
-      slot: 'main',
-      vendor_id: id,
-    });
-  }
-
-  async withLoginCutoff<T>(vendorId: number, issue: (cutoff: string | null) => Promise<T>): Promise<T> {
+  async recordCatalogLogin(id: number) {
     return this.vendorRepository.manager.transaction(async manager => {
-      const [vendor] = await manager.query(
-        "SELECT DATE_FORMAT(wholesale_last_login, '%Y-%m-%dT%H:%i:%s.%fZ') AS cutoff FROM vendors WHERE id = ? FOR UPDATE",
-        [vendorId],
-      );
-      if (!vendor) throw new NotFoundException('Vendor account missing');
-      await manager.query('UPDATE vendors SET wholesale_last_login = UTC_TIMESTAMP(6) WHERE id = ?', [vendorId]);
-      return issue(vendor.cutoff);
+      const vendor = await manager.findOneOrFail(Vendor, { where: { id }, lock: { mode: 'pessimistic_write' } });
+      await manager.update(Vendor, id, {
+        catalog_previous_login: vendor.catalog_last_login,
+        catalog_last_login: () => 'CURRENT_TIMESTAMP(6)',
+      });
+      return { previousLoginAt: vendor.catalog_last_login, firstLogin: !vendor.catalog_last_login };
     });
   }
 

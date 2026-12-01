@@ -1,0 +1,366 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { DataSource, EntityManager, In } from 'typeorm';
+import { ProductSpecification } from '../product_specification/entities/product_specification.entity';
+import { randomUUID } from 'crypto';
+import {
+  CatalogNotification,
+  CatalogProduct,
+  CatalogVariant,
+} from './catalog.entity';
+import { lockCatalog, syncCatalogStock } from './catalog-stock';
+import { Product } from '../product/entities/product.entity';
+import { ProductImage } from '../product-image/entities/product-image.entity';
+import { ProductAttributeCombination } from '../product-attribute-combination/entities/product-attribute-combination.entity';
+import { AttributeValue } from '../attribute-value/entities/attribute-value.entity';
+import { Attribute } from '../attribute/entities/attribute.entity';
+import { Shop } from '../shop/entities/shop.entity';
+import { Vendor } from '../vendor/entities/vendor.entity';
+
+function amount(value: unknown, integer = false): number {
+  if (
+    typeof value !== 'number' ||
+    !Number.isFinite(value) ||
+    value < 0 ||
+    (integer && !Number.isSafeInteger(value))
+  ) {
+    throw new BadRequestException('Invalid price or stock quantity');
+  }
+  return value;
+}
+
+function title(value: unknown) {
+  if (typeof value !== 'string' || !value.trim() || value.length > 200)
+    throw new BadRequestException('Invalid title');
+  return value.trim();
+}
+
+function images(value: unknown): string[] {
+  if (
+    !Array.isArray(value) ||
+    value.some((item) => typeof item !== 'string' || !item || item.length > 255)
+  ) {
+    throw new BadRequestException('Invalid product images');
+  }
+  return [...new Set<string>(value)];
+}
+
+function variants(value: unknown): CatalogVariant[] {
+  if (!Array.isArray(value))
+    throw new BadRequestException('Invalid catalog variants');
+  const rows = value.map((row) => ({
+    name: title(row?.name),
+    stock: amount(row?.stock, true),
+  }));
+  if (new Set(rows.map((row) => row.name.toLowerCase())).size !== rows.length)
+    throw new BadRequestException('Duplicate variant name');
+  return rows;
+}
+
+@Injectable()
+export class CatalogService {
+  constructor(private readonly db: DataSource) {}
+
+  async ownedShop(shopId: number, actor: any) {
+    if (actor.roleType === 'sub-vendor') throw new ForbiddenException();
+    const shop = await this.db.manager.findOne(Shop, {
+      where: { id: shopId, vendor: { id: actor.id } },
+    });
+    if (!shop) throw new ForbiddenException('Shop access denied');
+    return shop;
+  }
+
+  async write(body: any, id?: string) {
+    return this.db.transaction(async (tx) => {
+      const row = id ? await lockCatalog(tx, id) : tx.create(CatalogProduct);
+      const nextVariants = variants(body.variants ?? row.variants ?? []);
+      if (id && (await tx.countBy(Product, { catalog_product_id: id }))) {
+        if (
+          row.variants.some(
+            (old) => !nextVariants.some((v) => v.name === old.name),
+          ) ||
+          nextVariants.length !== row.variants.length
+        ) {
+          throw new BadRequestException(
+            'Published variants must retain their names. Set stock to zero to retire a variant.',
+          );
+        }
+      }
+      row.title = title(body.title ?? row.title);
+      if (body.details !== undefined) {
+        if (!body.details || typeof body.details !== 'object' || Array.isArray(body.details)) throw new BadRequestException('Invalid product details');
+        row.details = body.details;
+      }
+      if (body.shortDescription !== undefined) {
+        if (typeof body.shortDescription !== 'string') throw new BadRequestException('Invalid short description');
+        row.shortDescription = body.shortDescription;
+      }
+      row.description = body.description ?? row.description ?? '';
+      if (typeof row.description !== 'string')
+        throw new BadRequestException('Invalid description');
+      row.images = images(body.images ?? row.images ?? []);
+      row.wholesale = amount(body.wholesale ?? row.wholesale);
+      row.retail = amount(body.retail ?? row.retail);
+      row.variants = nextVariants;
+      row.stock = nextVariants.length
+        ? nextVariants.reduce((sum, v) => sum + v.stock, 0)
+        : amount(body.stock ?? row.stock, true);
+      row.categoryId = body.categoryId ?? row.categoryId ?? null;
+      await tx.save(row);
+      if (id) await syncCatalogStock(tx, row);
+      else
+        await tx.query(
+          'INSERT INTO wholesale_notification (vendorId, productId, productTitle) SELECT id, ?, ? FROM vendors',
+          [row.id, row.title],
+        );
+      return row;
+    });
+  }
+
+  async detail(id: string) {
+    const row = await this.db.manager.findOneBy(CatalogProduct, { id });
+    if (!row) throw new NotFoundException('Catalog product not found');
+    return row;
+  }
+
+  async list(query: any, shop?: Shop, vendorId?: number, productId?: string) {
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 24));
+    const page = Math.max(1, Number(query.page) || 1);
+    const qb = this.db.manager.createQueryBuilder(CatalogProduct, 'c');
+    const vendor =
+      shop && (await this.db.manager.findOneBy(Vendor, { id: vendorId }));
+    if (productId || query.productId) qb.andWhere('c.id = :productId', { productId: productId || query.productId });
+    if (query.q || query.search)
+      qb.andWhere('c.title LIKE :q', {
+        q: '%' + (query.q || query.search) + '%',
+      });
+    if (query.categoryId)
+      qb.andWhere('c.categoryId = :id', { id: query.categoryId });
+    if (query.newOnly === 'true' && vendor?.catalog_previous_login)
+      qb.andWhere('c.createdAt > :since', {
+        since: vendor.catalog_previous_login,
+      });
+    if (shop) {
+      qb.leftJoin(
+        Product,
+        'p',
+        'p.catalog_product_id = c.id AND p.shopId = :shopId AND p.is_deleted = 0',
+        { shopId: shop.id },
+      );
+      if (query.listed === 'true') qb.andWhere('p.id IS NOT NULL');
+      if (query.published === 'true') qb.andWhere('p.status = 1');
+      if (query.published === 'false')
+        qb.andWhere('(p.id IS NULL OR p.status = 0)');
+    }
+    const [rows, total] = await qb
+      .orderBy('c.createdAt', 'DESC')
+      .addOrderBy('c.id', 'ASC')
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+    const listings =
+      shop && rows.length
+        ? await this.db.manager.find(Product, {
+            where: {
+              catalog_product_id: In(rows.map((row) => row.id)),
+              shop: { id: shop.id },
+              is_deleted: false,
+            },
+            select: { id: true, catalog_product_id: true, catalog_details: true, short_description: true, name: true, description: true, unit_price: true, status: true, thumbnail: true, image: { id: true, name: true } },
+            relations: ['image'],
+            order: { image: { id: 'ASC' } },
+          })
+        : [];
+    const bySource = new Map(
+      listings.map((product) => [product.catalog_product_id, product]),
+    );
+    const items = rows.map((row) => {
+      const listing = bySource.get(row.id);
+      return {
+        ...row,
+        details: listing ? listing.catalog_details : row.details,
+        shortDescription: listing?.short_description ?? row.shortDescription ?? row.description,
+        suggestedRetail: row.retail,
+        title: listing?.name ?? row.title,
+        description: listing?.description ?? row.description,
+        listingId: listing?.id,
+        sellingPrice: listing?.unit_price ?? row.retail,
+        published: listing?.status === 1,
+        images: listing
+          ? [listing.thumbnail, ...listing.image.map((i) => i.name)].filter(
+              Boolean,
+            )
+          : row.images,
+        isNew: Boolean(
+          vendor?.catalog_previous_login &&
+            row.createdAt > vendor.catalog_previous_login,
+        ),
+      };
+    });
+    return { items, total };
+  }
+
+  async publish(shop: Shop, id: string, body: any) {
+    const allowed = [
+      'published',
+      'title',
+      'description',
+      'shortDescription',
+      'images',
+      'sellingPrice',
+    ];
+    if (Object.keys(body).some((k) => !allowed.includes(k)))
+      throw new BadRequestException('Unsupported listing field');
+    return this.db.transaction(async (tx) => {
+      const source = await lockCatalog(tx, id);
+      let listing = await tx.findOne(Product, {
+        where: { shop: { id: shop.id }, catalog_product_id: id },
+        relations: ['image'],
+      });
+      const creating = !listing;
+      if (!listing) {
+        const uuid = randomUUID();
+        listing = tx.create(Product, {
+          id: uuid,
+          catalog_product_id: id,
+          shop,
+          product_type: { id: Number(source.details?.productType || 2) },
+          category: source.categoryId ? { id: source.categoryId } : null,
+          slug: 'product-' + uuid,
+          name: source.title,
+          description: source.description,
+          unit_price: source.retail,
+          price_currency: 'LKR',
+          purchase_price: source.wholesale,
+          order_count: 0,
+          current_stock: source.stock,
+          video_provider: '',
+          video_url: '',
+          is_approved: 'APPROVED',
+          tax: 0,
+          tax_type: '',
+          tax_model: 'INCLUDE',
+          discount: 0,
+          discount_type: 'NONE',
+          view_count: 0,
+          minimum_order_qty: 1,
+          status: 1,
+          meta_title: '',
+          display_message: '',
+          meta_description: '',
+          meta_image: '',
+          denied_note: '',
+          shipping_cost: 0,
+          shipping_days: 0,
+          is_shipping_available: true,
+          is_pickup_available: true,
+          short_description: source.shortDescription ?? source.description,
+          catalog_details: source.details,
+        });
+        if (source.details) {
+          const d = source.details;
+          const relation = option => option?.value ? { id: Number(option.value) } : null;
+          Object.assign(listing, {
+            sub_category: relation(d.subCategory), sub_sub_category: relation(d.subSubCategory),
+            sub_sub_sub_category: relation(d.subSubSubCategory), brand: relation(d.brand),
+            unit: d.unit, sku: d.productSKU, search_tag: d.searchtags?.join(',') || '',
+            price_currency: d.price_currency || null, minimum_order_qty: Number(d.MinimumOrderQty || 1),
+            discount_type: d.DiscountType || 'NONE', discount: Number(d.DiscountAmount || 0),
+            tax: Number(d.TaxAmount || 0), tax_type: 'PERCENT', tax_model: d.TaxCalculation || 'INCLUDE',
+            is_multiply_qty: Boolean(d.shippingCostMultiply), free_shipping: Boolean(d.freeShipping),
+            shipping_cost: Number(d.ShippingCost || 0), shipping_days: Number(d.ShippingDays || 0),
+            is_shipping_available: d.ShippingMethod?.includes('ShippingAvailable') ?? true,
+            is_pickup_available: d.ShippingMethod?.includes('PickupAvailable') ?? true,
+            is_processing_fee: Boolean(d.processingFeeEnabled), processing_fee: Number(d.processingFee || 0),
+            is_buy_enabled: d.enableBuyNow ?? true, is_show_stock: d.showStocks ?? true,
+            is_quotation_enabled: Boolean(d.enableQuotation), is_featured: d.FeatureProduct || 'N',
+            is_new_product: d.NewProductBadge || 'N', badge_label: d.BadgeLabel || null,
+            is_stock_clearance: d.ClearanceSale || 'N', video_provider: d.videoProvider || 'YOUTUBE',
+            video_url: d.link || d.youtubeLink || '',
+          });
+        }
+      }
+      listing.name = title(body.title ?? listing.name);
+      listing.description = body.description ?? listing.description;
+      if (typeof listing.description !== 'string')
+        throw new BadRequestException('Invalid description');
+      if (body.shortDescription !== undefined) {
+        if (typeof body.shortDescription !== 'string') throw new BadRequestException('Invalid short description');
+        listing.short_description = body.shortDescription;
+      }
+      listing.unit_price = amount(body.sellingPrice ?? listing.unit_price);
+      if (body.published !== undefined && typeof body.published !== 'boolean')
+        throw new BadRequestException('Invalid publication status');
+      listing.status = (body.published ?? Boolean(listing.status)) ? 1 : 0;
+      listing.is_deleted = false;
+      const photos =
+        creating || body.images !== undefined
+          ? images(body.images ?? source.images)
+          : null;
+      if (photos) listing.thumbnail = photos[0] ?? '';
+      await tx.save(listing);
+      if (creating && source.details?.specifications) {
+        const specs = source.details.specifications.filter(s => s.specification && s.details)
+          .map(s => tx.create(ProductSpecification, { product: listing, name: s.specification, value: s.details }));
+        await tx.save(ProductSpecification, specs);
+      }
+      if (photos) {
+        await tx.delete(ProductImage, { product: { id: listing.id } });
+        await tx.save(
+          ProductImage,
+          photos
+            .slice(1)
+            .map((name) => tx.create(ProductImage, { product: listing, name })),
+        );
+      }
+      if (creating && source.variants.length)
+        await this.createVariants(tx, listing, source);
+      else
+        await tx.update(
+          ProductAttributeCombination,
+          { product: { id: listing.id } },
+          { price: listing.unit_price },
+        );
+      return {
+        id: source.id,
+        listingId: listing.id,
+        published: Boolean(listing.status),
+      };
+    });
+  }
+
+  private async createVariants(
+    tx: EntityManager,
+    listing: Product,
+    source: CatalogProduct,
+  ) {
+    const attribute =
+      (await tx.findOneBy(Attribute, { name: 'Variant', is_deleted: false })) ??
+      (await tx.save(tx.create(Attribute, { name: 'Variant' })));
+    for (const variant of source.variants) {
+      const value = await tx.save(
+        tx.create(AttributeValue, {
+          product: listing,
+          attribute,
+          value: variant.name,
+        }),
+      );
+      await tx.save(
+        tx.create(ProductAttributeCombination, {
+          product: listing,
+          attributeValues: [value],
+          variation: variant.name,
+          image: listing.thumbnail,
+          price: listing.unit_price,
+          stock: variant.stock,
+          sku: '',
+          is_deleted: 'N',
+        }),
+      );
+    }
+  }
+}

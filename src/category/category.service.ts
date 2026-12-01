@@ -1,4 +1,3 @@
-import { Shop } from 'src/shop/entities/shop.entity';
 import {
   BadRequestException,
   Injectable,
@@ -190,8 +189,7 @@ export class CategoryService {
       const qb = this.categoryRepository
         .createQueryBuilder('category')
         .leftJoinAndSelect('category.products', 'product')
-        .innerJoin('wholesale_listing', 'listing', 'listing.product_id = product.id AND listing.published = 1')
-        .innerJoin(Shop, 'shop', 'shop.id = listing.shop_id')
+        .leftJoin('product.shop', 'shop')
         .leftJoin('shop.vendor', 'vendor')
         .leftJoin('shop.delivery_districts', 'shopDeliveryDistrict')
         .leftJoin('shopDeliveryDistrict.district', 'districtEntity')
@@ -221,7 +219,7 @@ export class CategoryService {
       );
 
       const productNameMatches = await fetchWithQuery(
-        `(COALESCE(listing.title, product.name) LIKE :name OR REPLACE(COALESCE(listing.title, product.name), ' ', '') LIKE :nameNoSpace)`,
+        `(product.name LIKE :name OR REPLACE(product.name, ' ', '') LIKE :nameNoSpace)`,
         { name: `%${name}%`, nameNoSpace: `%${nameNoSpace}%` },
       );
 
@@ -236,8 +234,7 @@ export class CategoryService {
       const qb = this.categoryRepository
         .createQueryBuilder('category')
         .leftJoinAndSelect('category.products', 'product')
-        .innerJoin('wholesale_listing', 'listing', 'listing.product_id = product.id AND listing.published = 1')
-        .innerJoin(Shop, 'shop', 'shop.id = listing.shop_id')
+        .leftJoin('product.shop', 'shop')
         .leftJoin('shop.vendor', 'vendor')
         .leftJoin('shop.delivery_districts', 'shopDeliveryDistrict')
         .leftJoin('shopDeliveryDistrict.district', 'districtEntity')
@@ -265,8 +262,7 @@ export class CategoryService {
 
       const query = this.productRepository
         .createQueryBuilder('product')
-        .innerJoin('wholesale_listing', 'listing', 'listing.product_id = product.id AND listing.published = 1')
-        .innerJoin(Shop, 'shop', 'shop.id = listing.shop_id')
+        .leftJoin('product.shop', 'shop')
         .leftJoin('shop.vendor', 'vendor')
         .leftJoin('product.bundleProducts', 'bundleProduct')
         .leftJoin('bundleProduct.bundle_package_vendor', 'bpv')
