@@ -46,6 +46,13 @@ export class CatalogController {
     return this.catalog.write(body, id);
   }
 
+  @Get('central/stats')
+  @Roles('admin')
+  stats(@Req() req) {
+    this.superAdmin(req);
+    return this.catalog.stats();
+  }
+
   @Get('central/products')
   @Roles('admin')
   list(@Req() req, @Query() query) {

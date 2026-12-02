@@ -121,10 +121,39 @@ export class CatalogService {
     });
   }
 
+  async stats() {
+    const [totals] = await this.db.query(`
+      SELECT COUNT(*) AS totalProducts, COUNT(*) AS activeProducts,
+             COUNT(CASE WHEN stock <= 20 THEN 1 END) AS lowOrOutOfStock,
+             (SELECT COUNT(*) FROM products p
+              JOIN wholesale_catalog source ON source.id = p.catalog_product_id
+              JOIN shops shop ON shop.id = p.shopId AND shop.is_deleted = 0
+              WHERE p.is_deleted = 0) AS totalStoreAdoptions
+      FROM wholesale_catalog
+    `);
+    return {
+      totalProducts: Number(totals.totalProducts),
+      activeProducts: Number(totals.activeProducts),
+      lowOrOutOfStock: Number(totals.lowOrOutOfStock),
+      totalStoreAdoptions: Number(totals.totalStoreAdoptions),
+    };
+  }
+
+  private async shopPlacements(id: string) {
+    return this.db.query(`
+      SELECT shop.id AS shopId, shop.name AS shopName,
+             p.name AS subVendorCustomTitle, p.unit_price AS subVendorSellingPrice,
+             p.status AS published, p.created_datetime AS addedAt, p.order_count AS salesCount
+      FROM products p JOIN shops shop ON shop.id = p.shopId AND shop.is_deleted = 0
+      WHERE p.catalog_product_id = ? AND p.is_deleted = 0
+      ORDER BY shop.name, shop.id
+    `, [id]);
+  }
+
   async detail(id: string) {
     const row = await this.db.manager.findOneBy(CatalogProduct, { id });
     if (!row) throw new NotFoundException('Catalog product not found');
-    return row;
+    return { ...row, subVendorAdoptions: await this.shopPlacements(id) };
   }
 
   async list(query: any, shop?: Shop, vendorId?: number, productId?: string) {
@@ -162,6 +191,17 @@ export class CatalogService {
       .skip((page - 1) * limit)
       .take(limit)
       .getManyAndCount();
+    const counts = !shop && rows.length
+      ? await this.db.manager.createQueryBuilder(Product, 'listing')
+          .innerJoin('listing.shop', 'shop', 'shop.is_deleted = 0')
+          .select('listing.catalog_product_id', 'sourceId')
+          .addSelect('COUNT(DISTINCT shop.id)', 'shopCount')
+          .where('listing.catalog_product_id IN (:...ids)', { ids: rows.map(row => row.id) })
+          .andWhere('listing.is_deleted = 0')
+          .groupBy('listing.catalog_product_id')
+          .getRawMany()
+      : [];
+    const shopCounts = new Map(counts.map(count => [count.sourceId, Number(count.shopCount)]));
     const listings =
       shop && rows.length
         ? await this.db.manager.createQueryBuilder(Product, 'listing')
@@ -178,6 +218,7 @@ export class CatalogService {
       const listing = bySource.get(row.id);
       return {
         ...row,
+        ...(!shop && { shopCount: shopCounts.get(row.id) ?? 0 }),
         details: listing ? listing.catalog_details : row.details,
         shortDescription: listing?.short_description ?? row.shortDescription ?? row.description,
         suggestedRetail: row.retail,
