@@ -46,6 +46,13 @@ export class CatalogController {
     return this.catalog.write(body, id);
   }
 
+  @Delete('central/products/:id')
+  @Roles('admin')
+  remove(@Req() req, @Param('id') id: string) {
+    this.superAdmin(req);
+    return this.catalog.remove(id);
+  }
+
   @Get('central/stats')
   @Roles('admin')
   stats(@Req() req) {

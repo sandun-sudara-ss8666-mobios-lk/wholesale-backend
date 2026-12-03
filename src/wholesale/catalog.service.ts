@@ -121,6 +121,23 @@ export class CatalogService {
     });
   }
 
+  /**
+   * Removes a master catalog product and unpublishes/soft-deletes any adopted shop listings.
+   */
+  async remove(id: string) {
+    return this.db.transaction(async (tx) => {
+      const row = await lockCatalog(tx, id);
+      await tx.update(
+        Product,
+        { catalog_product_id: id },
+        { is_deleted: true, status: 0, catalog_product_id: null },
+      );
+      await tx.delete(CatalogNotification, { productId: id });
+      await tx.delete(CatalogProduct, { id: row.id });
+      return { id: row.id };
+    });
+  }
+
   async stats() {
     const [totals] = await this.db.query(`
       SELECT COUNT(*) AS totalProducts, COUNT(*) AS activeProducts,
