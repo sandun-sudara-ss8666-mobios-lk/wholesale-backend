@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -12,6 +13,7 @@ import {
   CatalogProduct,
   CatalogVariant,
 } from './catalog.entity';
+import { isSameCatalogProduct } from './catalog-duplicate';
 import { lockCatalog, syncCatalogStock } from './catalog-stock';
 import { Product } from '../product/entities/product.entity';
 import { ProductImage } from '../product-image/entities/product-image.entity';
@@ -110,6 +112,17 @@ export class CatalogService {
         ? nextVariants.reduce((sum, v) => sum + v.stock, 0)
         : amount(body.stock ?? row.stock, true);
       row.categoryId = body.categoryId ?? row.categoryId ?? null;
+      if (!id) {
+        const sameTitleRows = await tx
+          .createQueryBuilder(CatalogProduct, 'c')
+          .where('LOWER(TRIM(c.title)) = LOWER(:title)', { title: row.title })
+          .getMany();
+        if (sameTitleRows.some((existing) => isSameCatalogProduct(existing, row))) {
+          throw new ConflictException(
+            'A product with the same name and details already exists in the central catalog.',
+          );
+        }
+      }
       await tx.save(row);
       if (id) await syncCatalogStock(tx, row);
       else
