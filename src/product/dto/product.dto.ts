@@ -10,6 +10,10 @@ export class ProductDto {
   shop_id: number;
 
   @IsOptional()
+  @IsBoolean()
+  storefront?: boolean;
+
+  @IsOptional()
   is_admin: string;
   @IsOptional()
   user_id: number;

@@ -42,6 +42,11 @@ import * as moment from 'moment';
 import { BundlePackageVendor } from 'src/bundle-package-vendor/entities/bundle-package-vendor.entity';
 import { randomUUID } from 'crypto';
 
+const publishedStoreListing = `product.catalog_product_id IS NOT NULL
+  AND product.status = 1 AND product.is_deleted = 0
+  AND product.is_approved = 'APPROVED'
+  AND shop.is_deleted = 0 AND vendor.is_deleted = 0 AND vendor.status = 'ACTIVE'`;
+
 @Injectable()
 export class ProductService {
   constructor(private readonly exchangeRates: ExchangeRatesService,
@@ -706,6 +711,7 @@ export class ProductService {
       sub_admin_id,
       product_id,
       product_type,
+      storefront,
       district,
       page,
       limit
@@ -789,6 +795,8 @@ export class ProductService {
       query.andWhere('vendor.status = :vendor_status', { vendor_status });
     }
 
+    if (shop_id) query.andWhere('shop.id = :shop_id', { shop_id });
+
     if (sub_admin_id) {
       query.andWhere('vendor.sub_admin = :sub_admin_id', { sub_admin_id });
     }
@@ -821,16 +829,15 @@ export class ProductService {
       query.andWhere('product.brand = :brand_id', { brand_id });
     }
 
-    if (!(type === 'RECYCLE_BIN' && vendor_id)) {
-      query.andWhere('product.is_deleted = :isDeleted', { isDeleted });
-    }
-
     // ------------------ Status ------------------
-    if (status) {
-      if (status === 'ACTIVE') query.andWhere('product.status = 1');
-      if (status === 'INACTIVE') query.andWhere('product.status = 0');
+    if (storefront) {
+      query.andWhere(publishedStoreListing);
     } else {
-      query.andWhere('product.status = 1');
+      if (!(type === 'RECYCLE_BIN' && vendor_id)) {
+        query.andWhere('product.is_deleted = :isDeleted', { isDeleted });
+      }
+      if (!status || status === 'ACTIVE') query.andWhere('product.status = 1');
+      if (status === 'INACTIVE') query.andWhere('product.status = 0');
     }
 
     // ------------------ Price ------------------
@@ -935,7 +942,7 @@ export class ProductService {
       } else if (sort_by === 'OLDEST') {
         query.orderBy('product.created_datetime', 'ASC');
       } else if (sort_by === 'LATEST') {
-        query.orderBy('product.created_datetime', 'DESC');
+        query.orderBy('product.created_datetime', 'DESC').addOrderBy('product.id', 'DESC');
       } else {
         query.orderBy('product.created_datetime', 'ASC');
       }
@@ -988,13 +995,13 @@ export class ProductService {
     }
 
     else if (type === 'NEW_ARRIVALS') {
-      // if (!sort_by) applyShuffle();
-      // else applySort(sort_by);
-      if (sort_by === 'POPULAR' || sort_by === 'HIGH_RATED' || sort_by === 'OLDEST') {
-          applySort(sort_by);
-        } else {
-          applyShuffle();
-        }
+      if (sort_by === 'LATEST' || sort_by === 'POPULAR' || sort_by === 'HIGH_RATED' || sort_by === 'OLDEST') {
+        applySort(sort_by);
+      } else if (storefront) {
+        applySort('LATEST');
+      } else {
+        applyShuffle();
+      }
     }
 
     else {
@@ -1590,11 +1597,11 @@ export class ProductService {
     await ExcelExportHelper.exportToExcel(data, headers, fileName, res);
   }
 
-  async viewProduct(id: string, user_id?: number): Promise<any> {
+  async viewProduct(id: string, user_id?: number, storefront = false): Promise<any> {
     if (!id) {
         throw new NotFoundException('Product ID is required');
     }
-    const product = await this.productRepository
+    const query = this.productRepository
         .createQueryBuilder('product')
         .leftJoinAndSelect('product.brand', 'brand')
         .leftJoinAndSelect('product.product_type', 'product_type')
@@ -1614,9 +1621,13 @@ export class ProductService {
         .leftJoinAndSelect('product.bundleProducts', 'bundleProducts')
         .leftJoinAndSelect('bundleProducts.bundle_package_vendor', 'bundleVendor')
         .leftJoinAndSelect('bundleProducts.bundle', 'bundle')
-        .where('product.id = :id', { id: id })
-        .getOne();
-
+        .where('product.id = :id', { id });
+    if (storefront) {
+      query.andWhere(publishedStoreListing);
+    } else {
+      query.andWhere('(product.catalog_product_id IS NULL OR (product.status = 1 AND product.is_deleted = 0))');
+    }
+    const product = await query.getOne();
 
     if (!product) {
         throw new NotFoundException('Product not found');
