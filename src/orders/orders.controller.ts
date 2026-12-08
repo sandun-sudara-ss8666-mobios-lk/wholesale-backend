@@ -1,7 +1,7 @@
 /* eslint-disable prettier/prettier */
 /* eslint-disable @typescript-eslint/no-unused-vars */
 /* eslint-disable prettier/prettier */
-import {Controller, Get, Post, Body, Patch, Param, Delete, HttpStatus, Req, UseGuards, Res, Headers, UnauthorizedException, BadRequestException, UseInterceptors, UploadedFile} from '@nestjs/common';
+import {Controller, Query, Get, Post, Body, Patch, Param, Delete, HttpStatus, Req, UseGuards, Res, Headers, UnauthorizedException, BadRequestException, UseInterceptors, UploadedFile} from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { OrdersService } from './orders.service';
 import { CreateOrderDto } from './dto/create-order.dto';
@@ -79,11 +79,17 @@ export class OrdersController {
   }
 
   
+  private scopeOrderQuery(dto: CreateOrderDto, user: any): CreateOrderDto {
+    if (user.role === 'vendor') return {...dto, order_type: 'VENDOR', vendor_id: Number(user.roleType === 'sub-vendor' ? user.main_vendor : user.id)};
+    if (user.role === 'user') return {...dto, user_id: Number(user.id)};
+    return dto;
+  }
+
   @Post('view')
   @Roles('admin', 'vendor', 'user')
-  async view(@Body() createOrderDto: CreateOrderDto) {
+  async view(@Body() createOrderDto: CreateOrderDto, @CurrentUser() user) {
     try {
-      const payload = await this.ordersService.view(createOrderDto);
+      const payload = await this.ordersService.view(this.scopeOrderQuery(createOrderDto,user),user.role === 'user' ? Number(user.id) : undefined);
       return handleApiResponse(
         'Order view successfully',
         HttpStatus.CREATED,
@@ -103,9 +109,9 @@ export class OrdersController {
 
   @Post('list')
   @Roles('admin', 'vendor', 'user')
-  async list(@Body() createOrderDto: CreateOrderDto) {
+  async list(@Body() createOrderDto: CreateOrderDto, @CurrentUser() user) {
     try {
-      const payload = await this.ordersService.list(createOrderDto);
+      const payload = await this.ordersService.list(this.scopeOrderQuery(createOrderDto,user));
       return handleApiResponse(
         'Order list successfully',
         HttpStatus.CREATED,
@@ -128,9 +134,10 @@ export class OrdersController {
   async exportOrdersToExcel(
     @Body() createOrderDto: CreateOrderDto,
     @Res() res: any,
+    @CurrentUser() user,
   ) {
     try {
-      const payload = await this.ordersService.exportOrdersToExcel(createOrderDto, res);
+      const payload = await this.ordersService.exportOrdersToExcel(this.scopeOrderQuery(createOrderDto,user), res);
       return handleApiResponse(
         'Order list exported successfully',
         HttpStatus.CREATED,
@@ -148,77 +155,31 @@ export class OrdersController {
     }
   }
 
-  @Post('status/update')
-  @Roles('admin', 'vendor')
-  async statusUpdate(
-    @Req() req: any,
-    @Body('order_id') id: number,
-    @Body('vendor_id') vendor_id: number,
-    @Body('order_product_id') order_product_id: number,
-    @Body('status') status: string,
-    @CurrentUser() user: any,
-  ): Promise<any> {
-    try {
-      const payload = await this.ordersService.statusUpdate(
-        id,
-        vendor_id,
-          order_product_id,
-        status,
-        user,
-      );
-      return handleApiResponse(
-        'Order Updated successfully',
-        HttpStatus.CREATED,
-        payload,
-        null,
-      );
-    } catch (error) {
-      console.error('Error updating order status:', error);
-      return handleApiResponse(
-        'Failed to update status of order',
-        HttpStatus.INTERNAL_SERVER_ERROR,
-        null,
-        error,
-      );
-    }
+  @Get('fulfillment/vendors')
+  @Roles('admin')
+  fulfillmentVendors(@CurrentUser() user) {
+    return this.ordersService.fulfillmentVendors(user);
   }
 
-  // @Post('status/update')
-  // @Roles('admin', 'vendor')
-  // async statusUpdate(
-  //   @Req() req: any,
-  //   @Body('order_id') id: number,
-  //   @Body('vendor_id') vendor_id: number,
-  //   @Body('order_product_id') order_product_id: number,
-  //   @Body('status') status: string,
-  // ): Promise<any> {
-  //   try {
-  //     const user = req.user;
+  @Patch(':id/delivery/amounts')
+  @Roles('admin')
+  deliveryAmounts(@Param('id') id, @Body() amounts, @CurrentUser() user) {
+    return this.ordersService.updateDeliveryAmounts(Number(id), amounts,user);
+  }
 
-  //     const payload = await this.ordersService.statusUpdate(
-  //       Number(id),
-  //       Number(vendor_id),
-  //       order_product_id ? Number(order_product_id) : null,
-  //       status,
-  //       user,
-  //     );
+  @Get('fulfillment')
+  @Roles('admin', 'vendor')
+  fulfillment(@CurrentUser() user, @Query('vendor') vendor, @Query('page') page, @Query('status') status) {
+    return this.ordersService.fulfillmentQueue(user, Number(vendor), Math.max(1, parseInt(page) || 1),status);
+  }
 
-  //     return handleApiResponse(
-  //       'Order Updated successfully',
-  //       HttpStatus.CREATED,
-  //       payload,
-  //       null,
-  //     );
-  //   } catch (error) {
-  //     console.error('Error updating order status:', error);
-  //     return handleApiResponse(
-  //       'Failed to update status of order',
-  //       HttpStatus.INTERNAL_SERVER_ERROR,
-  //       null,
-  //       error,
-  //     );
-  //   }
-  // }
+  @Post('status/update')
+  @Roles('admin', 'vendor')
+  async statusUpdate(@Body() body, @CurrentUser() user: any) {
+    if (body.order_product_id) throw new BadRequestException('Update the whole order');
+    const order = await this.ordersService.statusUpdate(Number(body.order_id), body.status, user, body.note);
+    return handleApiResponse('Order updated', HttpStatus.OK, order, null);
+  }
 
   @Post('payment/status/update')
   @Roles('admin', 'vendor')
@@ -275,47 +236,6 @@ export class OrdersController {
     }
   }
 
-
-  @Post('upload-bank-slip')
-  @Roles('user', 'guest_user')
-  @UseInterceptors(
-    FileInterceptor('slip_image', {
-      limits: { fileSize: 2 * 1024 * 1024 }, // 2MB
-      fileFilter: (req, file, callback) => {
-        const allowedMimeTypes = [
-          'image/png',
-          'image/jpeg',
-          'image/jpg',
-          'application/pdf',
-        ];
-        if (!allowedMimeTypes.includes(file.mimetype)) {
-          return callback(
-            new BadRequestException(
-              'Invalid file type. Only PNG, JPG, JPEG, and PDF files are allowed.',
-            ),
-            false,
-          );
-        }
-        callback(null, true);
-      },
-    }),
-  )
-  async uploadBankSlip(
-    @UploadedFile() file: Express.Multer.File,
-    @Body() dto: UploadBankSlipDto,
-    @CurrentUser() user: any,
-    @Req() req: any,
-  ) {
-    if (!file) {
-      throw new BadRequestException('Deposit slip file (slip_image) is required');
-    }
-    const data = await this.ordersService.uploadBankSlip(dto, file, user, req);
-    return {
-      success: true,
-      message: 'Bank deposit slip uploaded successfully. Awaiting vendor verification.',
-      data,
-    };
-  }
 
   @Public()
   @Get(':orderNumber/confirmation')

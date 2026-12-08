@@ -1,3 +1,4 @@
+import {event} from '../catalogue-reports/ledger';
 import {
   BadRequestException,
   ConflictException,
@@ -79,6 +80,7 @@ export class CatalogService {
   async write(body: any, id?: string) {
     return this.db.transaction(async (tx) => {
       const row = id ? await lockCatalog(tx, id) : tx.create(CatalogProduct);
+      const previousStock=row.stock||0, previousWholesale=row.wholesale??null;
       const nextVariants = variants(body.variants ?? row.variants ?? []);
       if (id && (await tx.countBy(Product, { catalog_product_id: id }))) {
         if (
@@ -124,6 +126,8 @@ export class CatalogService {
         }
       }
       await tx.save(row);
+      if(row.stock!==previousStock || !id) await event(tx,id?'ADJUSTMENT':'RECEIPT',{catalogId:row.id,qty:row.stock-previousStock,before:previousStock,after:row.stock,reason:'Catalogue inventory update'});
+      if(row.wholesale!==previousWholesale) await event(tx,'PRICE',{catalogId:row.id,before:previousWholesale,after:row.wholesale,reason:'Catalogue price update'});
       if (id) await syncCatalogStock(tx, row);
       else
         await tx.query(

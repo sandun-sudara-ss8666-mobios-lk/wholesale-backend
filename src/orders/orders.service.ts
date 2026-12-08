@@ -1,3 +1,9 @@
+import {event,recordPosition} from '../catalogue-reports/ledger';
+import {ExchangeRateSet} from '../exchange-rates/exchange-rate-set.entity';
+import {rateFor} from '../exchange-rates/money';
+import {CatalogCost} from '../catalogue-reports/report.entity';
+import { OrderDelivery } from './entities/order-delivery.entity';
+import { districtByCity } from '../district/city-district';
 import { changeCatalogStock } from '../wholesale/catalog-stock';
 import { PricingService } from '../exchange-rates/pricing.service';
 import { D, roundMoney, allocateMoney } from '../exchange-rates/money';
@@ -51,10 +57,7 @@ import {plainToInstance} from "class-transformer";
 import {UserAddressService} from "../user-address/user-address.service";
 import {CreateUserAddressDto} from "../user-address/dto/create-user-address.dto";
 import {CartService} from "../cart/cart.service";
-import { CreatePaymentDto } from 'src/payments/dto/create-payment.dto';
-import { PaymentsService } from 'src/payments/payments.service';
 import { ProductHistoryService } from 'src/product-history/product-history.service';
-import { KoombiyoService } from 'src/integrations/koombiyo.service';
 import { MailService } from 'src/mail/mail.service';
 import { UserGuestService } from 'src/user/user-guest.service';
 import { MediaService } from 'src/media/media.service';
@@ -71,14 +74,6 @@ export class OrdersService {
   constructor(
       @InjectRepository(Orders)
       private readonly ordersRepository: Repository<Orders>,
-      @InjectRepository(OrderProduct)
-      private readonly ordersProductRepository: Repository<OrderProduct>,
-      @InjectRepository(Product)
-      private readonly productRepository: Repository<Product>,
-      @InjectRepository(ProductAttributeCombination)
-      private productAttributeCombinationRepository: Repository<ProductAttributeCombination>,
-      @InjectRepository(CartProduct)
-      private readonly cartProductRepository: Repository<CartProduct>,
       private readonly shippingService: ShippingAddressService,
       private readonly userAddressService: UserAddressService,
       private readonly billingService: BillingAddressService,
@@ -86,473 +81,11 @@ export class OrdersService {
       private readonly userRepository: Repository<User>,
       @InjectRepository(Payment)
       private readonly paymentRepository: Repository<Payment>,
-      @InjectRepository(Admin)
-      private readonly adminRepository: Repository<Admin>,
-      private readonly vendorService: VendorService,
-      private readonly cartService: CartService,
-      private readonly userGuestService: UserGuestService,
-      private readonly paymentService: PaymentsService,
       private readonly productHistoryService: ProductHistoryService,
-      private readonly koombiyoService: KoombiyoService,
       private readonly mailService: MailService,
-      private readonly mediaService: MediaService,
-      private readonly configurationService: ConfigurationService,
       private readonly offerService: OfferService,
       private readonly pricingService: PricingService,
   ) {}
-
-  // async create(createOrderDto: CreateOrderDto, user:any) {
-
-  //   validateParams(createOrderDto,['billing','product','payment_method'])
-  //   // validateParams(createOrderDto,['shipping'])
-
-  //   for (const productDataDto of createOrderDto.product) {
-  //     validateParams(productDataDto,['qty','product_id'])
-  //   }
-  //   let billingAddress = null;
-  //   let isDeliver = false;
-  //   let shippingAddress = null;
-  //   if (createOrderDto.shipping_method == "DELIVERY") {
-  //     isDeliver = true;
-  //   }
-
-
-  //   if (isDeliver) {
-
-  //     billingAddress = await this.billingService.addBilling(createOrderDto.billing);
-  //     shippingAddress = await this.shippingService.addShipping(createOrderDto.shipping);
-
-  //     if (createOrderDto?.is_address_save == "Y") {
-
-  //       const userAddress = {...createOrderDto.shipping} as CreateUserAddressDto;
-
-  //       const id = this.groupId();
-  //       userAddress.group_id = id
-  //       userAddress.is_default = createOrderDto?.is_default_address == 'Y' ? 'Y' : 'N'
-  //       userAddress.user_id = createOrderDto.user_id;
-  //       userAddress.type = ADDRESS_TYPE.SHIPPING
-  //       await this.userAddressService.addShipping(userAddress);
-  //       userAddress.type = ADDRESS_TYPE.BILLING
-  //       await this.userAddressService.addShipping(userAddress);
-
-  //     }
-  //   }
-
-
-
-  //   const orders = new Orders();
-  //   orders.shippingAddress = shippingAddress;
-  //   orders.billingAddress = billingAddress;
-  //   orders.shipping_method = createOrderDto.shipping_method;
-  //   orders.status = ORDER_STATUS.PENDING;
-  //   orders.payment_status = PAYMENT_STATUS.PENDING;
-  //   orders.tracking_id = this.generateTrackingId();
-  //   orders.order_id = this.generateTrackingId();
-  //   orders.user = await this.userRepository.findOneBy({id:createOrderDto.user_id});
-  //   orders.guest = await this.guestRepository.findOneBy({guest_id:createOrderDto.guest_id});
-
-  //   let totalPrice = 0;
-  //   let totalTax = 0;
-  //   let totalDiscount = 0;
-  //   let totalShipping = 0;
-
-  //   const orderProducts: OrderProduct[] = [];
-  //   orders.total= totalPrice;
-  //   applyAudit(orders, user, true);
-  //   const ordersSaved = await this.ordersRepository.save(orders);
-  //   for (const productDataDto of createOrderDto.product) {
-
-  //     //remove from the cart
-  //     await this.cartService.removeProductFromCartForOrder(createOrderDto.user_id || null,null, productDataDto.product_id,productDataDto.variation_id);
-
-  //     //update order count and current stock
-  //     let productFetched = await this.productRepository.findOne({
-  //       where: { id: productDataDto.product_id },
-  //       relations: [
-  //         'shop', 'shop.vendor',
-  //         'brand', 'category', 'sub_category',
-  //         'sub_sub_category', 'sub_sub_sub_category', 'product_type',
-  //         'combination', 'combination.attributeValues',
-  //       ],
-  //     });
-  //     if(productFetched?.order_count){
-  //       productFetched.order_count = productFetched.order_count+productDataDto.qty;
-  //     }else {
-  //       productFetched.order_count = productDataDto.qty
-  //     }
-  //     productFetched.current_stock = productFetched.current_stock-productDataDto.qty;
-  //     productFetched = await this.productRepository.save(productFetched);
-
-  //     //update vendor order count
-  //     if(productFetched?.shop?.vendor?.id){
-  //       await this.vendorService.updateVendorOrderCount(
-  //           productFetched.shop.vendor.id,
-  //           true,
-  //       );
-  //     }
-
-  //     const productHistory = await this.productHistoryService.cloneProductToHistory(productFetched);
-
-  //     const orderProduct = new OrderProduct();
-  //     orderProduct.purchase_price = 0;
-  //     orderProduct.tax_amount = 0;
-  //     orderProduct.shipping_cost = 0;
-  //     orderProduct.discount_amount = 0;
-  //     orderProduct.is_shipping_multiply_qty = productFetched.is_multiply_qty;
-  //     orderProduct.shipping_cost = productFetched.shipping_cost;
-  //     orderProduct.qty = productDataDto.qty;
-
-
-  //     orderProduct.product = productHistory;
-
-
-  //     let pCombAttribute = null;
-  //     if(productDataDto.variation_id){
-  //       pCombAttribute = await this.productAttributeCombinationRepository.findOneBy({id: productDataDto.variation_id});
-  //     }
-  //     if(pCombAttribute){
-
-  //       //update variation stock
-  //       pCombAttribute.stock = pCombAttribute.stock - productDataDto.qty;
-  //       pCombAttribute = await this.productAttributeCombinationRepository.save(pCombAttribute);
-
-  //       const matchingHistoryComb = productHistory.combination.find(
-  //         (c) => c.variation === pCombAttribute.variation,
-  //       );
-  //       if (matchingHistoryComb) {
-  //         orderProduct.productAttributeCombination = matchingHistoryComb;
-  //       }
-
-  //       if (productFetched.discount_type == DISCOUNTMETHOD.FLAT) {
-  //         orderProduct.purchase_price = pCombAttribute.price;
-  //         orderProduct.discount_amount = productFetched.discount;
-  //       } else if (productFetched.discount_type == DISCOUNTMETHOD.PERCENT) {
-  //         const discountAmount = (pCombAttribute.price * productFetched.discount) / 100;
-  //         orderProduct.purchase_price = pCombAttribute.price;
-  //         orderProduct.discount_amount = discountAmount;
-  //       } else {
-  //         orderProduct.purchase_price = pCombAttribute.price;
-  //       }
-
-  //       if (productFetched.tax_model == TAXMODEL.EXCLUDE) {
-  //         if(productFetched.tax_type=='FLAT'){
-  //           orderProduct.tax_amount = productFetched.tax;
-  //         }else if(productFetched.tax_type=='PERCENT'){
-  //           const taxAmount = (pCombAttribute.price * productFetched.tax) / 100;
-  //           orderProduct.tax_amount = taxAmount;
-  //         }else {
-  //           orderProduct.tax_amount = 0;
-  //         }
-  //       }
-
-
-  //     }else {
-
-  //       if (productFetched.discount_type == DISCOUNTMETHOD.FLAT) {
-  //         orderProduct.purchase_price = productFetched.unit_price;
-  //         orderProduct.discount_amount = productFetched.discount;
-  //       } else if (productFetched.discount_type == DISCOUNTMETHOD.PERCENT) {
-  //         const discountAmount = (productFetched.unit_price * productFetched.discount) / 100;
-  //         orderProduct.purchase_price = productFetched.unit_price;
-  //         orderProduct.discount_amount = discountAmount;
-  //       } else {
-  //         orderProduct.purchase_price = productFetched.unit_price;
-  //       }
-
-  //       if (productFetched.tax_model == TAXMODEL.EXCLUDE) {
-  //         if(productFetched.tax_type=='FLAT'){
-  //           orderProduct.tax_amount = productFetched.tax;
-  //         }else if(productFetched.tax_type=='PERCENT'){
-  //           const taxAmount = (productFetched.unit_price * productFetched.tax) / 100;
-  //           orderProduct.tax_amount = taxAmount;
-  //         }else {
-  //           orderProduct.tax_amount = 0;
-  //         }
-  //       }
-
-
-
-  //     }
-  //     const subTax = productDataDto.qty*orderProduct.tax_amount;
-  //     totalTax +=subTax;
-  //     const subDiscount = productDataDto.qty*orderProduct.discount_amount;
-  //     totalDiscount +=subDiscount;
-
-
-  //     if(isDeliver){
-  //       if(productFetched.is_multiply_qty){
-  //         totalShipping +=(productFetched.shipping_cost*orderProduct.qty);
-  //       }else {
-  //         totalShipping +=productFetched.shipping_cost;
-  //       }
-  //     }
-
-
-  //     const subtotal = productDataDto.qty * orderProduct.purchase_price;
-  //     totalPrice += subtotal;
-
-  //     orderProduct.orders = ordersSaved;
-  //     orderProduct.qty = productDataDto.qty;
-
-  //     orderProducts.push(orderProduct);
-  //   }
-
-  //   applyAudit(orderProducts, user, true);
-  //   await this.ordersProductRepository.save(orderProducts);
-  //   orders.total = (totalPrice+totalTax+totalShipping)-totalDiscount;
-  //   const ordersSaveds = await this.ordersRepository.save(orders);
-
-  //   let payment_id = null;
-  //   let gatewayUrl = null;
-
-  //   if (createOrderDto.payment_method === PAYMENT_METHOD.CARD) {
-  //     // CARD: Create payment request
-  //     const paymentDto: CreatePaymentDto = {
-  //       user_id: createOrderDto.user_id,
-  //       data_id: ordersSaveds.id,
-  //       data_type: DATA_TYPE.ORDER_PAYMENT,
-  //       payment_method: createOrderDto.payment_method,
-  //       return_url_base: createOrderDto.return_url_base,
-  //     };
-
-  //     const { payment, gatewayUrl: url  } = await this.paymentService.createPayment(paymentDto);
-  //     payment_id = payment.id;
-  //     gatewayUrl = url;
-  //   }
-  //   return {
-  //     order_id: orders.order_id,
-  //     payment_id,
-  //     gatewayUrl,
-  //   };
-  // }
-
-  //koombiyo integration version
-  // async create(createOrderDto: CreateOrderDto, user: any) {
-
-  //   validateParams(createOrderDto, ['billing', 'product', 'payment_method']);
-
-  //   for (const productDataDto of createOrderDto.product) {
-  //     validateParams(productDataDto, ['qty', 'product_id']);
-  //   }
-
-  //   let billingAddress = null;
-  //   let shippingAddress = null;
-  //   let isDeliver = createOrderDto.shipping_method === 'DELIVERY';
-
-  //   if (isDeliver) {
-  //     billingAddress = await this.billingService.addBilling(createOrderDto.billing);
-  //     shippingAddress = await this.shippingService.addShipping(createOrderDto.shipping);
-
-  //     if (createOrderDto?.is_address_save === 'Y') {
-  //       const userAddress = { ...createOrderDto.shipping } as CreateUserAddressDto;
-
-  //       const id = this.groupId();
-  //       userAddress.group_id = id;
-  //       userAddress.is_default = createOrderDto?.is_default_address === 'Y' ? 'Y' : 'N';
-  //       userAddress.user_id = createOrderDto.user_id;
-  //       userAddress.type = ADDRESS_TYPE.SHIPPING;
-
-  //       await this.userAddressService.addShipping(userAddress);
-  //       userAddress.type = ADDRESS_TYPE.BILLING;
-  //       await this.userAddressService.addShipping(userAddress);
-  //     }
-  //   }
-
-  //   const orders = new Orders();
-  //   orders.shippingAddress = shippingAddress;
-  //   orders.billingAddress = billingAddress;
-  //   orders.shipping_method = createOrderDto.shipping_method;
-  //   orders.status = ORDER_STATUS.PENDING;
-  //   orders.payment_status = PAYMENT_STATUS.PENDING;
-  //   orders.tracking_id = this.generateTrackingId();
-  //   orders.order_id = this.generateTrackingId();
-  //   orders.user = await this.userRepository.findOneBy({ id: createOrderDto.user_id });
-  //   orders.guest = await this.guestRepository.findOneBy({ guest_id: createOrderDto.guest_id });
-
-  //   let totalPrice = 0;
-  //   let totalTax = 0;
-  //   let totalDiscount = 0;
-  //   let totalShipping = 0;
-
-  //   const orderProducts: OrderProduct[] = [];
-  //   applyAudit(orders, user, true);
-  //   orders.total = 0;
-  //   const ordersSaved = await this.ordersRepository.save(orders);
-
-  //   for (const productDataDto of createOrderDto.product) {
-
-  //     await this.cartService.removeProductFromCartForOrder(
-  //       createOrderDto.user_id || null,
-  //       null,
-  //       productDataDto.product_id,
-  //       productDataDto.variation_id,
-  //     );
-
-  //     let productFetched = await this.productRepository.findOne({
-  //       where: { id: productDataDto.product_id },
-  //       relations: [
-  //         'shop', 'shop.vendor',
-  //         'brand', 'category', 'sub_category',
-  //         'sub_sub_category', 'sub_sub_sub_category',
-  //         'product_type',
-  //         'combination', 'combination.attributeValues',
-  //       ],
-  //     });
-
-  //     productFetched.order_count =
-  //       (productFetched.order_count || 0) + productDataDto.qty;
-
-  //     productFetched.current_stock -= productDataDto.qty;
-  //     productFetched = await this.productRepository.save(productFetched);
-
-  //     if (productFetched?.shop?.vendor?.id) {
-  //       await this.vendorService.updateVendorOrderCount(
-  //         productFetched.shop.vendor.id,
-  //         true,
-  //       );
-  //     }
-
-  //     const productHistory =
-  //       await this.productHistoryService.cloneProductToHistory(productFetched);
-
-  //     const orderProduct = new OrderProduct();
-  //     orderProduct.purchase_price = 0;
-  //     orderProduct.tax_amount = 0;
-  //     orderProduct.shipping_cost = productFetched.shipping_cost;
-  //     orderProduct.discount_amount = 0;
-  //     orderProduct.qty = productDataDto.qty;
-  //     orderProduct.product = productHistory;
-
-  //     let pCombAttribute = null;
-
-  //     if (productDataDto.variation_id) {
-  //       pCombAttribute =
-  //         await this.productAttributeCombinationRepository.findOneBy({
-  //           id: productDataDto.variation_id,
-  //         });
-  //     }
-
-  //     const priceBase = pCombAttribute?.price || productFetched.unit_price;
-
-  //     // Discount
-  //     if (productFetched.discount_type === DISCOUNTMETHOD.FLAT) {
-  //       orderProduct.purchase_price = priceBase;
-  //       orderProduct.discount_amount = productFetched.discount;
-  //     } else if (productFetched.discount_type === DISCOUNTMETHOD.PERCENT) {
-  //       orderProduct.purchase_price = priceBase;
-  //       orderProduct.discount_amount = (priceBase * productFetched.discount) / 100;
-  //     } else {
-  //       orderProduct.purchase_price = priceBase;
-  //     }
-
-  //     // Tax
-  //     if (productFetched.tax_model === TAXMODEL.EXCLUDE) {
-  //       if (productFetched.tax_type === 'FLAT') {
-  //         orderProduct.tax_amount = productFetched.tax;
-  //       } else if (productFetched.tax_type === 'PERCENT') {
-  //         orderProduct.tax_amount = (priceBase * productFetched.tax) / 100;
-  //       }
-  //     }
-
-  //     const subTax = orderProduct.tax_amount * productDataDto.qty;
-  //     const subDiscount = orderProduct.discount_amount * productDataDto.qty;
-
-  //     totalTax += subTax;
-  //     totalDiscount += subDiscount;
-
-  //     if (isDeliver) {
-  //       totalShipping += productFetched.is_multiply_qty
-  //         ? productFetched.shipping_cost * orderProduct.qty
-  //         : productFetched.shipping_cost;
-  //     }
-
-  //     totalPrice += orderProduct.purchase_price * productDataDto.qty;
-
-  //     orderProduct.orders = ordersSaved;
-  //     orderProducts.push(orderProduct);
-  //   }
-
-  //   applyAudit(orderProducts, user, true);
-  //   await this.ordersProductRepository.save(orderProducts);
-
-  //   orders.total = (totalPrice + totalTax + totalShipping) - totalDiscount;
-  //   const finalOrder = await this.ordersRepository.save(orders);
-
-  //   // KOOMBIYO DELIVERY INTEGRATION
-  //   let koombiyoWaybill = null;
-
-  //   if (isDeliver) {
-  //     try {
-  //       // const waybill = await this.koombiyoService.getWaybill();
-
-  //       // await this.koombiyoService.createDeliveryOrder({
-  //       //   waybill,
-  //       //   orderNo: orders.order_id,
-  //       //   name: shippingAddress.full_name,
-  //       //   address: shippingAddress.address_line_1,
-  //       //   districtId: shippingAddress.district_id,
-  //       //   cityId: shippingAddress.city_id,
-  //       //   phone: shippingAddress.phone,
-  //       //   codAmount: orders.total,
-  //       // });
-
-  //       // orders.tracking_id = waybill;
-  //       // await this.ordersRepository.save(orders);
-  //       const waybill = await this.koombiyoService.getWaybill();
-
-  //       await this.koombiyoService.createDeliveryOrder({
-  //         waybill,
-  //         orderNo: orders.order_id,
-  //         name: shippingAddress.full_name,
-  //         address: shippingAddress.address_line_1,
-  //         districtId: shippingAddress.district_id,
-  //         cityId: shippingAddress.city_id,
-  //         phone: shippingAddress.phone,
-  //         codAmount: orders.total,
-  //       });
-
-  //       koombiyoWaybill = waybill;
-  //       orders.tracking_id = waybill;
-  //       orders.koombiyo_waybill = waybill;
-  //       orders.delivery_provider = 'KOOMBIYO';
-
-  //       await this.ordersRepository.save(orders);
-
-  //     } catch (err) {
-  //       this.logger.error('Koombiyo integration failed', err);
-  //       // Order still exists even if delivery fails
-  //     }
-  //   }
-
-
-  //   // PAYMENT
-  //   let payment_id = null;
-  //   let gatewayUrl = null;
-
-  //   if (createOrderDto.payment_method === PAYMENT_METHOD.CARD) {
-  //     const paymentDto: CreatePaymentDto = {
-  //       user_id: createOrderDto.user_id,
-  //       data_id: finalOrder.id,
-  //       data_type: DATA_TYPE.ORDER_PAYMENT,
-  //       payment_method: createOrderDto.payment_method,
-  //       return_url_base: createOrderDto.return_url_base,
-  //     };
-
-  //     const { payment, gatewayUrl: url } =
-  //       await this.paymentService.createPayment(paymentDto);
-
-  //     payment_id = payment.id;
-  //     gatewayUrl = url;
-  //   }
-
-  //   return {
-  //     order_id: orders.order_id,
-  //     tracking_id: koombiyoWaybill,
-  //     payment_id,
-  //     gatewayUrl,
-  //   };
-  // }
-  //koombiyo integration version
 
   async create(createOrderDto: CreateOrderDto, user: any) {
     // ── 1. Determine Actor (User vs Guest) ──────────────────────────────────
@@ -561,6 +94,7 @@ export class OrdersService {
 
     // ── 2. Validate Essential Params ────────────────────────────────────────
     validateParams(createOrderDto, ['billing', 'product', 'payment_method']);
+    if (createOrderDto.payment_method !== PAYMENT_METHOD.CASH) throw new BadRequestException('Only cash on delivery is supported');
 
     const isDeliver = (createOrderDto.shipping_method ?? 'DELIVERY') === 'DELIVERY';
 
@@ -656,20 +190,21 @@ export class OrdersService {
     orders.shipping_method = createOrderDto.shipping_method ?? 'DELIVERY';
     orders.status = ORDER_STATUS.PENDING;
     orders.payment_status = PAYMENT_STATUS.PENDING;
-    orders.tracking_id = this.generateTrackingId();
-    orders.order_id = this.generateTrackingId();
+    orders.status_history = [{status: ORDER_STATUS.PENDING, at: new Date().toISOString()}];
+    orders.order_id = this.generateOrderNumber();
     orders.checkout_type = isGuest ? CHECKOUT_TYPE.GUEST : CHECKOUT_TYPE.USER;
     orders.confirmation_token = confirmationToken;
     orders.user = linkedUser;
     orders.total = 0;
 
     applyAudit(orders, auditActor, true);
-    const finalOrder = await this.ordersRepository.manager.transaction(async manager => {
+    const {finalOrder, payment_id} = await this.ordersRepository.manager.transaction(async manager => {
       const quote = await this.quote(createOrderDto, manager);
       if (quote.quote_token !== createOrderDto.quote_token) {
         throw new ConflictException({ message: 'Prices or exchange rates changed. Review the updated checkout total.', quote });
       }
       orders.shop = { id: quote.shop_id } as Shop;
+      orders.currency = quote.currency;
       const ordersSaved = await manager.save(Orders, orders);
       await this.processOrderItems(
         await this.resolveProductsToOrder(createOrderDto), ordersSaved,
@@ -681,33 +216,47 @@ export class OrdersService {
       ordersSaved.offer_discount_amount = Number(quote.order_discount);
       await manager.update(Shop, quote.shop_id, { currency_locked: true });
       if (ordersSaved.offer_code) await this.offerService.markCodeAsUsed(ordersSaved.offer_code, ordersSaved.id, manager);
-      return manager.save(Orders, ordersSaved);
+      await manager.save(Orders, ordersSaved);
+      const payment = manager.create(Payment, {
+        user: linkedUser,
+        data_id: ordersSaved.id,
+        data_type: DATA_TYPE.ORDER_PAYMENT,
+        payment_method: PAYMENT_METHOD.CASH,
+        amount: ordersSaved.total,
+        payment_status: PAYMENT_STATUS_METHOD.PENDING,
+        txn_type: TXN_TYPE.CUSTOMER,
+        reference_number: `COD-${ordersSaved.id}`,
+        is_checked: 'N',
+        is_processed: 'N',
+        country: 'LK',
+      });
+      const savedPayment = await manager.save(payment);
+      await recordPosition(manager,ordersSaved.id,'Checkout');
+      return {finalOrder: ordersSaved, payment_id: savedPayment.id};
+
     });
 
-    // ── 10. Post-Order Integrations (Koombiyo, Emails, Payments) ──────────────
-    const { koombiyoWaybill, payment_id, gatewayUrl } =
-      await this.handlePostOrderIntegrations(
-        finalOrder,
-        createOrderDto,
-        shippingAddress,
-        linkedUser?.id ?? null,
-      );
+    try {
+      await this.notifyOrderPlaced(finalOrder, createOrderDto);
+    } catch (error) {
+      this.logger.error('Order notification failed', error);
+    }
 
     return {
       order_id: finalOrder.order_id,
       order_number: finalOrder.order_id,
       checkout_type: finalOrder.checkout_type,
       payment_method: createOrderDto.payment_method ?? PAYMENT_METHOD.CASH,
-      tracking_id: koombiyoWaybill,
+      tracking_id: null,
       confirmation_token: confirmationToken,
       account: {
         status: accountStatus,
       },
       payment_id,
-      gatewayUrl,
+      gatewayUrl: null,
       payment: {
-        required: createOrderDto.payment_method === PAYMENT_METHOD.CARD,
-        gateway_url: gatewayUrl,
+        required: false,
+        gateway_url: null,
       },
     };
   }
@@ -737,6 +286,9 @@ export class OrdersService {
         [...requiredAddressFields, 'district_id', 'city_id'],
         'shipping',
       );
+      if (districtByCity[Number(dto.shipping.city_id)] !== Number(dto.shipping.district_id) || !districtByCity[Number(dto.shipping.city_id)]) {
+        throw new BadRequestException('Select a city within the delivery district');
+      }
     }
   }
 
@@ -798,20 +350,34 @@ export class OrdersService {
         await changeCatalogStock(manager, product, item.variation_id, -item.qty);
         await manager.increment(Product, { id: product.id }, 'order_count', item.qty);
       } else {
-        product.current_stock -= item.qty;
-        await manager.save(Product, product);
+        const reserved = await manager.createQueryBuilder().update(Product)
+          .set({current_stock: () => 'current_stock - :qty', order_count: () => 'order_count + :qty'})
+          .where('id = :id AND current_stock >= :qty', {id: product.id, qty: item.qty}).execute();
+        if (!reserved.affected) throw new ConflictException('Insufficient stock');
+
       }
       if (product.shop?.vendor?.id) await manager.increment(Vendor, { id: product.shop.vendor.id }, 'order_count', 1);
-      if (!product.catalog_product_id && item.variation_id) await manager.decrement(ProductAttributeCombination, { id: item.variation_id }, 'stock', item.qty);
+      if (!product.catalog_product_id && item.variation_id) {
+        const reserved = await manager.createQueryBuilder().update(ProductAttributeCombination)
+          .set({stock: () => 'stock - :qty'}).where('id = :id AND productId = :product AND stock >= :qty',
+            {id: item.variation_id, product: product.id, qty: item.qty}).execute();
+        if (!reserved.affected) throw new ConflictException('Insufficient variant stock');
+      }
       const history = await this.productHistoryService.cloneProductToHistory(product, manager);
       const ordered = manager.create(OrderProduct, {
-        orders: order, product: history, qty: item.qty,
+        orders: order, product: history, qty: item.qty, hold_stock: item.qty,
+        wholesale_unit_charge: Number(roundMoney(new D(product.purchase_price || 0).mul(line.rate), quote.currency)),
         purchase_price: Number(line.purchase_price), discount_amount: Number(line.discount_amount),
         tax_amount: Number(line.tax_amount), shipping_cost: Number(line.shipping_cost),
         processing_fee: Number(line.processing_fee), order_discount_amount: Number(line.order_discount_amount), is_shipping_multiply_qty: line.is_shipping_multiply_qty,
         productAttributeCombination: item.variation_id ? history.combination.find(comb => comb.original_variation_id === item.variation_id) : null,
       });
-      await manager.save(OrderProduct, ordered);
+      const savedLine = await manager.save(OrderProduct, ordered);
+      const cost = product.catalog_product_id ? await manager.findOneBy(CatalogCost,{catalogId:product.catalog_product_id}) : null;
+      const fx=cost&&quote.currency!=='LKR'?await manager.findOneBy(ExchangeRateSet,{id:1}):null;
+      const costRate=quote.currency==='LKR'?'1':fx?.rates?.[quote.currency]?rateFor('LKR',quote.currency,{...fx.rates,LKR:'1'}):null;
+      await event(manager,'LINE',{lineId:savedLine.id, catalogId:product.catalog_product_id, productId:product.id, variantId:item.variation_id, variant:product.combination.find(v=>v.id===item.variation_id)?.variation??null,
+        sku:product.sku, qty:item.qty, unitCost:cost&&costRate?Number(roundMoney(new D(cost.unitCost).mul(costRate),quote.currency)):null},order);
       if (checkoutSource === CHECKOUT_SOURCE.CART && userId) {
         const cartItems = await manager.find(CartProduct, { where: { product: { id: item.product_id }, cart: { user: { id: userId } } }, relations: ['productAttributeCombination'] });
         const matching = cartItems.filter(row => (row.productAttributeCombination?.id || 0) === (item.variation_id || 0));
@@ -887,46 +453,11 @@ export class OrdersService {
     return { linkedUser: savedUser, accountStatus: ACCOUNT_STATUS.ACTIVE };
   }
 
-  // ─── Post-order integrations: Koombiyo, emails, and payments ───────────────
-  private async handlePostOrderIntegrations(
+  // ─── Post-order confirmation and COD payment ───────────────
+  private async notifyOrderPlaced(
     finalOrder: Orders,
     dto: CreateOrderDto,
-    shippingAddress: any,
-    effectiveUserId: number | null,
-  ): Promise<{ koombiyoWaybill: string | null; payment_id: any; gatewayUrl: string | null }> {
-    const isDeliver = (finalOrder.shipping_method === 'DELIVERY');
-    let koombiyoWaybill: string | null = null;
-
-    // 1. Koombiyo Logistics
-    if (isDeliver && shippingAddress) {
-      try {
-        const rawDistrictId = (shippingAddress as any)?.district_id ?? (dto.shipping as any)?.district_id ?? (dto.billing as any)?.district_id;
-        const rawCityId = (shippingAddress as any)?.city_id ?? (dto.shipping as any)?.city_id ?? (dto.billing as any)?.city_id;
-
-        const districtId = rawDistrictId ? Number(rawDistrictId) : 0;
-        const cityId = rawCityId ? Number(rawCityId) : 0;
-
-        const waybill = await this.koombiyoService.getWaybill();
-        await this.koombiyoService.createDeliveryOrder({
-          waybill,
-          orderNo: finalOrder.order_id,
-          name: shippingAddress.contact_name ?? dto.shipping?.contact_name ?? dto.billing?.contact_name ?? 'Customer',
-          address: shippingAddress.address ?? shippingAddress.address_line_1,
-          districtId,
-          cityId,
-          phone: shippingAddress.contact_phone ?? shippingAddress.phone,
-          codAmount: finalOrder.total,
-        });
-        koombiyoWaybill = waybill;
-        finalOrder.tracking_id = waybill;
-        finalOrder.koombiyo_waybill = waybill;
-        finalOrder.delivery_provider = 'KOOMBIYO';
-        await this.ordersRepository.save(finalOrder);
-      } catch (err) {
-        this.logger.error('Koombiyo integration failed', err);
-      }
-    }
-
+  ): Promise<void> {
     // 2. Customer Confirmation Email (for CASH orders)
     if (dto.billing?.email && dto.payment_method === PAYMENT_METHOD.CASH) {
       const freshForEmail = await this.ordersRepository.findOne({
@@ -978,42 +509,6 @@ export class OrdersService {
       }
     }
 
-    // 4. Payment Gateway Integration & Payment Record Creation
-    let payment_id = null;
-    let gatewayUrl: string | null = null;
-    const paymentMethod = dto.payment_method ?? PAYMENT_METHOD.CASH;
-
-    if (paymentMethod === PAYMENT_METHOD.CARD) {
-      const paymentDto: CreatePaymentDto = {
-        user_id: effectiveUserId ?? null,
-        data_id: finalOrder.id,
-        data_type: DATA_TYPE.ORDER_PAYMENT,
-        payment_method: paymentMethod,
-        return_url_base: dto.return_url_base,
-      };
-      const { payment, gatewayUrl: url } = await this.paymentService.createPayment(paymentDto);
-      payment_id = payment.id;
-      gatewayUrl = url;
-    } else {
-      // Automatically create a payment record in payments table for CASH and BANK_TRANSFER
-      const payment = this.paymentRepository.create({
-        user: effectiveUserId ? ({ id: effectiveUserId } as any) : null,
-        data_id: finalOrder.id,
-        data_type: DATA_TYPE.ORDER_PAYMENT,
-        payment_method: paymentMethod,
-        amount: finalOrder.total,
-        payment_status: PAYMENT_STATUS_METHOD.PENDING,
-        txn_type: TXN_TYPE.CUSTOMER,
-        reference_number: `REF-${Date.now()}`,
-        is_checked: 'N',
-        is_processed: 'N',
-        country: 'LK',
-      });
-      const savedPayment = await this.paymentRepository.save(payment);
-      payment_id = savedPayment.id;
-    }
-
-    return { koombiyoWaybill, payment_id, gatewayUrl };
   }
 
   // ─── GET /orders/:orderNumber/confirmation ──────────────────────────────────
@@ -1043,6 +538,8 @@ export class OrdersService {
     return {
       order_id: order.order_id,
       order_number: order.order_id,
+      tracking_id: order.tracking_id,
+      waybill_number: order.waybill_number,
       status: order.status,
       payment_status: order.payment_status,
       payment_method: payment?.payment_method ?? PAYMENT_METHOD.CASH,
@@ -1121,7 +618,7 @@ export class OrdersService {
     return order.user;
   }
 
-  async view(createOrderDto: CreateOrderDto) {
+  async view(createOrderDto: CreateOrderDto, ownerId?: number) {
     const vendorId = createOrderDto.vendor_id;
     const orderIdRaw = createOrderDto.order_id;
     validateParams(createOrderDto, ['order_id']);
@@ -1140,6 +637,7 @@ export class OrdersService {
     let order = null;
     if (!isNaN(Number(orderIdRaw))) {
       const whereCondition: any = { id: Number(orderIdRaw) };
+      if (ownerId) whereCondition.user = {id: ownerId};
       if (vendorId) {
         whereCondition.orderProducts = {
           product: {
@@ -1159,6 +657,7 @@ export class OrdersService {
 
     if (!order) {
       const whereCondition: any = { order_id: String(orderIdRaw) };
+      if (ownerId) whereCondition.user = {id: ownerId};
       if (vendorId) {
         whereCondition.orderProducts = {
           product: {
@@ -1280,7 +779,7 @@ export class OrdersService {
     if (searchTerm) {
       query.andWhere(new Brackets(qb => {
         qb.where('order.order_id LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
-          .orWhere('order.tracking_id LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
+          .orWhere("REPLACE(order.tracking_id, '-', '') LIKE :tracking", { tracking: '%' + searchTerm.replace(/-/g,'').toUpperCase() + '%' })
           .orWhere('user.name LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
           .orWhere('user.phone LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
           .orWhere('user.email LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
@@ -1384,7 +883,7 @@ export class OrdersService {
     if (searchTerm) {
       query.andWhere(new Brackets(qb => {
         qb.where('order.order_id LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
-          .orWhere('order.tracking_id LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
+          .orWhere("REPLACE(order.tracking_id, '-', '') LIKE :tracking", { tracking: '%' + searchTerm.replace(/-/g,'').toUpperCase() + '%' })
           .orWhere('user.name LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
           .orWhere('user.phone LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
           .orWhere('user.email LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
@@ -1465,13 +964,13 @@ export class OrdersService {
          .leftJoin('order.user', 'user');
     query.select([
       `COUNT(DISTINCT CASE WHEN order.status = 'PENDING' THEN order.id END) AS pendingCount`,
-      `COUNT(DISTINCT CASE WHEN order.status = 'PACKAGING' THEN order.id END) AS packagingCount`,
-      `COUNT(DISTINCT CASE WHEN order.status = 'OUT_OF_DELIVERY' THEN order.id END) AS outOfDeliveryCount`,
+      `COUNT(DISTINCT CASE WHEN order.status = 'PROCESSING' THEN order.id END) AS packagingCount`,
+      `COUNT(DISTINCT CASE WHEN order.status = 'DISPATCHED' THEN order.id END) AS outOfDeliveryCount`,
       `COUNT(DISTINCT CASE WHEN order.status = 'FAILED_TO_DELIVER' THEN order.id END) AS failedToDeliverCount`,
       `COUNT(DISTINCT CASE WHEN order.status = 'RETURNED' THEN order.id END) AS returnCount`,
       `COUNT(DISTINCT CASE WHEN order.status = 'CANCELED' THEN order.id END) AS canceledCount`,
       `COUNT(DISTINCT CASE WHEN order.status = 'DELIVERED' THEN order.id END) AS deliveredCount`,
-      `COUNT(DISTINCT CASE WHEN order.status = 'COMPLETED' THEN order.id END) AS completedCount`,
+      `COUNT(DISTINCT CASE WHEN order.status = 'DELIVERED' THEN order.id END) AS completedCount`,
       `COUNT(DISTINCT order.id) AS totalOrderCount`
     ]);
 
@@ -1499,7 +998,7 @@ export class OrdersService {
     return await query.getRawOne();
   }
 
-  generateTrackingId() {
+  generateOrderNumber() {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'; // Uppercase letters and numbers
     let randomString = '';
 
@@ -1529,68 +1028,99 @@ export class OrdersService {
     return `${timestamp}${randomString}`;
   }
 
-  async statusUpdate(id: number, vendor_id: number, order_product_id: number, status: string, user: any) {
-  let order: Orders = null;
-  let orderProduct: OrderProduct = null;
+  async fulfillmentVendors(user: any) {
+    if (user.roleType !== 'admin') throw new ForbiddenException();
+    return this.ordersRepository.createQueryBuilder('o').innerJoin('o.shop','shop').innerJoin('shop.vendor','vendor')
+      .select('vendor.id','id').addSelect('MIN(shop.name)','name').groupBy('vendor.id').orderBy('name').getRawMany();
+  }
 
-  if (order_product_id) {
-    orderProduct = await this.ordersProductRepository.findOne({
-      where: { id: order_product_id },
-      relations: ['orders'], // Needed to get the parent order
+  async updateDeliveryAmounts(id: number, amounts: Record<string, number>, user: any) {
+    if (user.roleType !== 'admin') throw new ForbiddenException();
+    const fields = ['collected','outbound_fee','return_fee','remitted','refunded','fee_offset'];
+    if (!amounts || !Object.keys(amounts).length || Object.entries(amounts).some(([k,v]) =>
+      !fields.includes(k) || typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v >= 1e13 || Number(v.toFixed(2)) !== v))
+      throw new BadRequestException('Provide nonnegative monetary amounts with up to two decimals');
+    return this.ordersRepository.manager.transaction(async manager => {
+      await manager.findOneOrFail(Orders,{where:{id},lock:{mode:'pessimistic_write'}});
+      const repo=manager.getRepository(OrderDelivery);
+      const result=await repo.update({order_id:id},amounts);
+      if (!result.affected) throw new NotFoundException('Delivery not found');
+      await recordPosition(manager,id,'Delivery amounts',user.id);
+      return repo.findOneBy({order_id:id});
     });
+  }
 
-    if (orderProduct) {
-      orderProduct.status = status;
-      applyAudit(orderProduct, user);
-      await this.ordersProductRepository.save(orderProduct);
-      order = orderProduct.orders;
-    }
-  } else {
-    order = await this.ordersRepository.findOne({
-      where: { id },
-      relations: ['orderProducts'],
-    });
+  async fulfillmentQueue(user: any, vendorId?: number, page = 1, status?: string) {
+    const admin = user.role === 'admin' && user.roleType === 'admin';
+    if (!admin && !(user.role === 'vendor' && user.roleType === 'vendor')) throw new ForbiddenException();
+    const query = this.ordersRepository.createQueryBuilder('o').leftJoinAndSelect('o.shop','shop')
+      .leftJoin('shop.vendor','vendor').addSelect('vendor.id')
+      .leftJoinAndSelect('o.shippingAddress','address')
+      .leftJoin('o.orderProducts','item').leftJoin('item.product','snapshot')
+      .leftJoin('item.productAttributeCombination','variant');
+    if (!admin || vendorId) query.where('vendor.id = :vendorId', {vendorId: admin ? vendorId : user.id});
+    if (status) query.andWhere('o.status = :status', {status});
+    query.select(['o.id','o.order_id','o.status','o.created_datetime','o.total','o.currency','o.tracking_id','o.waybill_number',
+      'o.status_history','shop.id','shop.name','address.id','address.contact_name','address.contact_phone','address.address','address.city','address.zip_code',
+      'item.id','item.qty','snapshot.id','snapshot.name','variant.id','variant.variation']);
+    const [orders,total] = await query.orderBy('o.id','DESC').skip((page-1)*25).take(25).getManyAndCount();
+    return {orders,total};
+  }
 
-    if (order) {
+  async statusUpdate(id: number, status: string, user: any, note?: string) {
+    if (!Number.isSafeInteger(id) || id < 1) throw new BadRequestException('Invalid order ID');
+    return this.ordersRepository.manager.transaction(async manager => {
+      const order = await manager.findOne(Orders, {where: {id}, lock: {mode: 'pessimistic_write'}});
+      if (!order) throw new NotFoundException('Order not found');
+      const details = await manager.findOneOrFail(Orders, {where: {id}, relations: ['shop','shop.vendor','orderProducts','orderProducts.product','orderProducts.productAttributeCombination']});
+      const ownShop = user.role === 'vendor' && user.roleType === 'vendor' && Number(user.id) === details.shop?.vendor?.id;
+      const admin = user.role === 'admin' && user.roleType === 'admin';
+      if (!(status === 'CONFIRMED' ? ownShop : status === 'CANCELED' ? ownShop || admin : admin))
+        throw new ForbiddenException();
+      if (order.status === status) return order;
+      const transitions = {
+        PENDING: ['CONFIRMED', 'CANCELED'], CONFIRMED: ['PROCESSING', 'CANCELED'],
+        PROCESSING: ['DISPATCHED'], DISPATCHED: ['DELIVERED','FAILED_TO_DELIVER'],
+        DELIVERED: ['RETURNED'], FAILED_TO_DELIVER: ['RETURNED'],
+      };
+      if (!transitions[order.status]?.includes(status)) throw new ConflictException('Invalid order transition');
+      if (status === 'CANCELED' && (typeof note !== 'string' || !note.trim() || note.length > 2000)) throw new BadRequestException('Cancellation note required');
+      if(note!=null&&(typeof note!=='string'||note.length>2000))throw new BadRequestException('Invalid status note');
+      for (const line of details.orderProducts) {
+        if (status === 'CANCELED' && line.hold_stock) {
+          const listing = await manager.findOneOrFail(Product, {where: {id: line.product.original_product_id}, relations: ['combination']});
+          const variant = line.productAttributeCombination?.original_variation_id;
+          if (listing.catalog_product_id) await changeCatalogStock(manager, listing, variant, line.hold_stock);
+          else {
+            await manager.increment(Product, {id: listing.id}, 'current_stock', line.hold_stock);
+            if (variant) await manager.increment(ProductAttributeCombination, {id: variant}, 'stock', line.hold_stock);
+          }
+        }
+        if (status === 'CANCELED' || status === 'PROCESSING') line.hold_stock = 0;
+        line.status = status;
+        await manager.save(line);
+      }
+      if (status === 'PROCESSING') {
+        order.waybill_number = `WB-${new Date().getUTCFullYear()}-${String(id).padStart(8,'0')}`;
+        order.tracking_id = 'TRK-' + crypto.randomBytes(6).toString('hex').toUpperCase().match(/.{4}/g).join('-');
+        await manager.insert(OrderDelivery, {order_id: order.id, cod_due: order.total});
+      }
       order.status = status;
-      applyAudit(order, user);
-      await this.ordersRepository.save(order);
-    }
-  }
-
-  // Check if all order products are COMPLETED or RETURNED
-  if (order) {
-    const orderWithProducts = await this.ordersRepository.findOne({
-      where: { id: order.id },
-      relations: ['orderProducts'],
+      order.status_history = [...order.status_history, {status, at: new Date().toISOString(), ...(note?.trim() ? {note: note.trim()} : {})}];
+      await manager.save(order);
+      await recordPosition(manager,order.id,status,user.id);
+      return order;
     });
-
-    const allCompletedOrReturned = orderWithProducts.orderProducts.every((product) =>
-      ['COMPLETED', 'RETURNED'].includes(product.status)
-    );
-
-    if (allCompletedOrReturned) {
-      orderWithProducts.status = 'COMPLETED';
-      applyAudit(orderWithProducts, user);
-      await this.ordersRepository.save(orderWithProducts);
-    }
   }
-
-  const createOrderDto = new CreateOrderDto();
-  createOrderDto.vendor_id = vendor_id;
-  createOrderDto.order_id = id;
-  return this.view(createOrderDto);
-}
-
 
   async paymentStatusUpdate(id: number,vendor_id:number, status: string, user: any) {
 
     const order :Orders= await this.ordersRepository.findOne({
       where: {id: id},
     });
-    order.payment_status = status;
-    applyAudit(order, user);
-    await this.ordersRepository.save(order);
+    if (!order) throw new NotFoundException('Order not found');
+    if (!Object.values(PAYMENT_STATUS).includes(status as PAYMENT_STATUS)) throw new BadRequestException('Invalid payment status');
+    await this.ordersRepository.update(id, {payment_status: status});
 
     let createOrderDto = new CreateOrderDto();
     createOrderDto.vendor_id = vendor_id;
@@ -1601,7 +1131,7 @@ export class OrdersService {
   public buildCustomerOrderEmail(
     order: Orders,
   ): string {
-    const currency = order.orderProducts?.[0]?.product?.shop?.display_currency || 'LKR';
+    const currency = order.currency || 'LKR';
     const customerName = order.user?.f_name ?? order.user?.name ?? 'Customer';
     const orderId = order.order_id;
     const orderDate = new Date(order.created_datetime).toLocaleDateString('en-US', {
@@ -1758,148 +1288,4 @@ export class OrdersService {
     }
   }
 
-  async uploadBankSlip(
-    dto: UploadBankSlipDto,
-    file: Express.Multer.File,
-    user: any,
-    req: any,
-  ) {
-    if (!file) {
-      throw new BadRequestException('Deposit slip file (slip_image) is required');
-    }
-
-    const orderIdStr = String(dto.order_id || '').trim();
-    if (!orderIdStr) {
-      throw new BadRequestException('order_id is required');
-    }
-
-    let order = await this.ordersRepository.findOne({
-      where: { order_id: orderIdStr },
-      relations: ['user'],
-    });
-
-    if (!order && !isNaN(Number(orderIdStr))) {
-      order = await this.ordersRepository.findOne({
-        where: { id: Number(orderIdStr) },
-        relations: ['user'],
-      });
-    }
-
-    if (!order) {
-      throw new NotFoundException(`Order with id ${orderIdStr} not found`);
-    }
-
-    // Verify order ownership
-    const effectiveUserId = Number(user?.id ?? user?.user_id ?? user?.guest_id);
-    if (user?.role === 'user' || user?.role === 'guest_user') {
-      if (!order.user || order.user.id !== effectiveUserId) {
-        throw new ForbiddenException('You are not authorized to upload a slip for this order');
-      }
-    } else if (user?.role !== 'admin') {
-      throw new ForbiddenException('You are not authorized to upload a slip for this order');
-    }
-
-    // Check if deposit slip already uploaded (re-upload not allowed)
-    let payment = await this.paymentRepository.findOne({
-      where: {
-        data_type: DATA_TYPE.ORDER_PAYMENT,
-        data_id: order.id,
-      },
-    });
-
-    if (payment && payment.ref_image) {
-      throw new BadRequestException('A deposit slip has already been uploaded for this order');
-    }
-
-    // Upload file via MediaService
-    const fileName = await this.mediaService.uploadImage(file, order.order_id, 'payment');
-
-    // Build full slip URL
-    let baseUrl: string;
-    try {
-      baseUrl = this.configurationService.apiBaseUrl;
-    } catch {
-      baseUrl = `${req.protocol}://${req.get('host')}`;
-    }
-    if (!baseUrl) {
-      baseUrl = `${req.protocol}://${req.get('host')}`;
-    }
-    baseUrl = baseUrl.replace(/\/$/, '');
-    const slipUrl = `${baseUrl}/api/v1/media/${fileName}?type=payment`;
-
-    const uploadedAt = new Date();
-
-    if (!payment) {
-      payment = new Payment();
-      payment.payment_status = PAYMENT_STATUS_METHOD.PENDING;
-      payment.payment_method = PAYMENT_METHOD.BANK_TRANSFER;
-      payment.data_type = DATA_TYPE.ORDER_PAYMENT;
-      payment.data_id = order.id;
-      payment.amount = order.total;
-      payment.ref_image = fileName;
-      payment.bank_ref_id = dto.transaction_reference ?? null;
-      payment.remark = dto.notes ?? null;
-      payment.txn_type = TXN_TYPE.CUSTOMER;
-      payment.user = order.user ?? null;
-      payment.reference_number = `REF-${Date.now()}`;
-      payment.is_checked = 'N';
-      payment.is_processed = 'N';
-      payment.country = 'LK';
-    } else {
-      payment.payment_status = PAYMENT_STATUS_METHOD.PENDING;
-      payment.payment_method = PAYMENT_METHOD.BANK_TRANSFER;
-      payment.ref_image = fileName;
-      if (dto.transaction_reference) {
-        payment.bank_ref_id = dto.transaction_reference;
-      }
-      if (dto.notes) {
-        payment.remark = dto.notes;
-      }
-    }
-
-    await this.paymentRepository.save(payment);
-
-    // Keep order payment_status as PENDING
-    order.payment_status = PAYMENT_STATUS.PENDING;
-    await this.ordersRepository.save(order);
-
-    // Send email notification to active admins
-    try {
-      const admins = await this.adminRepository.find({
-        where: { status: true, is_deleted: false },
-      });
-      for (const admin of admins) {
-        if (admin.email) {
-          const emailBody = `A customer has uploaded a bank deposit slip for verification.
-
-Order Details:
-------------------------------------------
-Order ID: #${order.id}
-Order Number: ${order.order_id}
-Total Amount: LKR ${order.total}
-Transaction Reference: ${dto.transaction_reference || 'N/A'}
-Notes: ${dto.notes || 'N/A'}
-Slip URL: ${slipUrl}
-Uploaded At: ${uploadedAt.toISOString()}
-
-Please log in to the admin panel to review and verify this payment.`;
-
-          await this.mailService.sendSystemEmail(
-            { email: admin.email, name: admin.name || 'Admin' },
-            `Bank Deposit Slip Uploaded - Order #${order.id}`,
-            emailBody,
-          );
-        }
-      }
-    } catch (err) {
-      this.logger.error('Failed to send admin notification email for bank slip upload', err);
-    }
-
-    return {
-      order_id: order.order_id,
-      slip_url: fileName,
-      payment_status: PAYMENT_STATUS.PENDING,
-      uploaded_at: uploadedAt.toISOString(),
-    };
-  }
 }

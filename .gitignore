@@ -67,3 +67,5 @@ AGENTS.md
 # Local implementation documentation
 /docs/*
 !/docs/wholesale-api-contract.md
+!/docs/README-order-and-report-api.md
+!/docs/README-report-catalogue.md

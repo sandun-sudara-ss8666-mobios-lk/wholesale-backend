@@ -94,6 +94,6 @@ describe('central catalog duplicate detection', () => {
     const created = await service.write(baseBody);
 
     expect(created.id).toBe('new-1');
-    expect(tx.save).toHaveBeenCalledTimes(1);
+    expect(tx.save.mock.calls.filter(([row])=>row.title===baseBody.title)).toHaveLength(1);
   });
 });

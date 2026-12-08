@@ -19,6 +19,8 @@ import { handleApiResponse } from 'src/common/helpers/response.helper';
 import { GenerateReportDto } from './dto/admin-report.dto';
 
 @Controller('admin-report')
+@UseGuards(UnifiedRolesGuard)
+@Roles('admin')
 export class AdminReportController {
   constructor(private readonly adminReportService: AdminReportService) {}
 
