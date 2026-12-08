@@ -63,6 +63,8 @@ function variants(value: unknown): CatalogVariant[] {
   return rows;
 }
 
+const masterStatus = "COALESCE(JSON_UNQUOTE(JSON_EXTRACT(c.details, '$.status')), '1')";
+
 @Injectable()
 export class CatalogService {
   constructor(private readonly db: DataSource) {}
@@ -70,7 +72,7 @@ export class CatalogService {
   async ownedShop(shopId: number, actor: any) {
     if (actor.roleType === 'sub-vendor') throw new ForbiddenException();
     const shop = await this.db.manager.findOne(Shop, {
-      where: { id: shopId, vendor: { id: actor.id } },
+      where: { id: shopId, is_deleted: false, vendor: { id: actor.id } },
     });
     if (!shop) throw new ForbiddenException('Shop access denied');
     return shop;
@@ -96,6 +98,11 @@ export class CatalogService {
       if (body.details !== undefined) {
         if (!body.details || typeof body.details !== 'object' || Array.isArray(body.details)) throw new BadRequestException('Invalid product details');
         row.details = body.details;
+      }
+      if (body.status !== undefined) {
+        if (body.status !== 0 && body.status !== 1)
+          throw new BadRequestException('Invalid catalog status');
+        row.details = { ...row.details, status: body.status };
       }
       if (body.shortDescription !== undefined) {
         if (typeof body.shortDescription !== 'string') throw new BadRequestException('Invalid short description');
@@ -153,13 +160,13 @@ export class CatalogService {
 
   async stats() {
     const [totals] = await this.db.query(`
-      SELECT COUNT(*) AS totalProducts, COUNT(*) AS activeProducts,
+      SELECT COUNT(*) AS totalProducts, COUNT(CASE WHEN ${masterStatus} <> '0' THEN 1 END) AS activeProducts,
              COUNT(CASE WHEN stock <= 20 THEN 1 END) AS lowOrOutOfStock,
              (SELECT COUNT(*) FROM products p
               JOIN wholesale_catalog source ON source.id = p.catalog_product_id
               JOIN shops shop ON shop.id = p.shopId AND shop.is_deleted = 0
               WHERE p.is_deleted = 0) AS totalStoreAdoptions
-      FROM wholesale_catalog
+      FROM wholesale_catalog c
     `);
     return {
       totalProducts: Number(totals.totalProducts),
@@ -199,6 +206,11 @@ export class CatalogService {
       });
     if (query.categoryId)
       qb.andWhere('c.categoryId = :id', { id: query.categoryId });
+    if (query.stockStatus === 'IN_STOCK') qb.andWhere('c.stock > 20');
+    if (query.stockStatus === 'LOW_STOCK') qb.andWhere('c.stock BETWEEN 1 AND 20');
+    if (query.stockStatus === 'OUT_OF_STOCK') qb.andWhere('c.stock = 0');
+    if (!shop && query.status === 'DRAFT') qb.andWhere(`${masterStatus} = '0'`);
+    if (!shop && query.status === 'ACTIVE') qb.andWhere(`${masterStatus} <> '0'`);
     if (query.newOnly === 'true' && vendor?.catalog_previous_login)
       qb.andWhere('c.createdAt > :since', {
         since: vendor.catalog_previous_login,
@@ -210,13 +222,28 @@ export class CatalogService {
         'p.catalog_product_id = c.id AND p.shopId = :shopId AND p.is_deleted = 0',
         { shopId: shop.id },
       );
+      qb.andWhere(`(${masterStatus} <> '0' OR p.id IS NOT NULL)`);
       if (query.listed === 'true') qb.andWhere('p.id IS NOT NULL');
       if (query.published === 'true') qb.andWhere('p.status = 1');
       if (query.published === 'false')
         qb.andWhere('(p.id IS NULL OR p.status = 0)');
     }
+    if (query.sort === 'PRICE_ASC') qb.addOrderBy('c.wholesale', 'ASC');
+    if (query.sort === 'PRICE_DESC') qb.addOrderBy('c.wholesale', 'DESC');
+    if (query.sort === 'STOCK_DESC') qb.addOrderBy('c.stock', 'DESC');
+    if (query.sort === 'titleAsc') qb.addOrderBy('c.title', 'ASC');
+    if (!shop && query.sort === 'MOST_ADOPTED') {
+      qb.addSelect(
+        (subquery) => subquery
+          .select('COUNT(DISTINCT listingShop.id)')
+          .from(Product, 'listing')
+          .innerJoin('listing.shop', 'listingShop', 'listingShop.is_deleted = 0')
+          .where('listing.catalog_product_id = c.id AND listing.is_deleted = 0'),
+        'shop_count',
+      ).addOrderBy('shop_count', 'DESC');
+    }
     const [rows, total] = await qb
-      .orderBy('c.createdAt', 'DESC')
+      .addOrderBy('c.createdAt', 'DESC')
       .addOrderBy('c.id', 'ASC')
       .skip((page - 1) * limit)
       .take(limit)
@@ -254,6 +281,7 @@ export class CatalogService {
         suggestedRetail: row.retail,
         title: listing?.name ?? row.title,
         description: listing?.description ?? row.description,
+        videoUrl: listing?.video_url ?? (row.details?.link || row.details?.youtubeLink || ''),
         listingId: listing?.id,
         sellingPrice: listing?.unit_price ?? row.retail,
         published: listing?.status === 1,
@@ -272,6 +300,8 @@ export class CatalogService {
   }
 
   async publish(shop: Shop, id: string, body: any) {
+    if (!body || typeof body !== 'object' || Array.isArray(body))
+      throw new BadRequestException('Invalid listing data');
     const allowed = [
       'published',
       'title',
@@ -279,6 +309,7 @@ export class CatalogService {
       'shortDescription',
       'images',
       'sellingPrice',
+      'videoUrl',
     ];
     if (Object.keys(body).some((k) => !allowed.includes(k)))
       throw new BadRequestException('Unsupported listing field');
@@ -290,6 +321,8 @@ export class CatalogService {
       });
       const creating = !listing;
       if (!listing) {
+        if (String(source.details?.status) === '0')
+          throw new ConflictException('This catalog product is a draft');
         const uuid = randomUUID();
         listing = tx.create(Product, {
           id: uuid,
@@ -315,7 +348,7 @@ export class CatalogService {
           discount_type: 'NONE',
           view_count: 0,
           minimum_order_qty: 1,
-          status: 1,
+          status: 0,
           meta_title: '',
           display_message: '',
           meta_description: '',
@@ -358,6 +391,11 @@ export class CatalogService {
       if (body.shortDescription !== undefined) {
         if (typeof body.shortDescription !== 'string') throw new BadRequestException('Invalid short description');
         listing.short_description = body.shortDescription;
+      }
+      if (body.videoUrl !== undefined) {
+        if (typeof body.videoUrl !== 'string' || body.videoUrl.length > 255)
+          throw new BadRequestException('Invalid video URL');
+        listing.video_url = body.videoUrl.trim();
       }
       listing.unit_price = amount(body.sellingPrice ?? listing.unit_price);
       if (body.published !== undefined && typeof body.published !== 'boolean')

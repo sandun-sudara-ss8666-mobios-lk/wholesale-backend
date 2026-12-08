@@ -148,12 +148,14 @@ export class ProductController {
     async viewProduct(
         @Req() req: any,
         @Body('product_id') id: string,
-        @Body('user_id') user_id: number
+        @Body('user_id') user_id: number,
+        @Body('storefront') storefront?: boolean,
     ): Promise<any> {
         try {
             const payload = await this.productService.viewProduct(
                 id,
-                user_id
+                user_id,
+                storefront === true,
             );
             return handleApiResponse(
                 'Products viewed successfully',
