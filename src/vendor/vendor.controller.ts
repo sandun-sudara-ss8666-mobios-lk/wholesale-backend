@@ -178,24 +178,9 @@ export class VendorController {
     @Body('vendor_id', ParseIntPipe) vendorId: number,
     @Body('status') status: string
   ): Promise<any> {
-    try {
-      this.vendorService.assertSuperAdmin(req.user);
-      const payload = await this.vendorService.updateVendorStatus(vendorId, status);
-      return handleApiResponse(
-        'Vendor status updated successfully',
-        HttpStatus.OK,
-        payload,
-        null,
-      );
-    } catch (error) {
-      console.error('Error updating vendor status:', error);
-      return handleApiResponse(
-        'Failed to update vendor status',
-        HttpStatus.INTERNAL_SERVER_ERROR,
-        null,
-        error,
-      );
-    }
+    this.vendorService.assertSuperAdmin(req.user);
+    const payload = await this.vendorService.updateVendorStatus(vendorId, status);
+    return handleApiResponse('Vendor status updated successfully', HttpStatus.OK, payload, null);
   }
 
   @Post('trust/update')

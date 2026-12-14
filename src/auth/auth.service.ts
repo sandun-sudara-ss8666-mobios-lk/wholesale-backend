@@ -315,6 +315,7 @@ export class AuthService {
     console.log('Generating tokens for vendor:', vendorOrSub.id);
 
     const isSubVendor = vendorOrSub.roleType === 'sub-vendor';
+    await this.vendorService.assertNotSuspended(isSubVendor ? vendorOrSub.main_vendor.id : vendorOrSub.id);
 
     const accessPayload = {
       id: vendorOrSub.id,

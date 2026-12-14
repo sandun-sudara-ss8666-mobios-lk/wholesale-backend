@@ -81,7 +81,7 @@ export class VendorService {
 
   assertSuperAdmin(user: { role?: string; roleType?: string }) {
     if (user?.role !== 'admin' || user?.roleType !== 'admin') {
-      throw new ForbiddenException('Only the super admin can manage shop certificates and activation.');
+      throw new ForbiddenException('Only the super admin can manage vendor accounts.');
     }
   }
 
@@ -555,24 +555,34 @@ export class VendorService {
   }
 
   async updateVendorStatus(vendorId: number, status: string): Promise<Vendor> {
+    if (![STATUS.ACTIVE, STATUS.INACTIVE, 'SUSPENDED'].includes(status)) {
+      throw new BadRequestException('Choose a valid seller status.');
+    }
     const vendor: Vendor = await this.vendorRepository.findOne({
-      where: { id: vendorId },
+      where: { id: vendorId, is_deleted: false },
       relations: ['shop'],
     });
 
     if (!vendor) {
-      throw new Error('Vendor not found');
+      throw new NotFoundException('Vendor not found.');
     }
+    if (vendor.status === status) return plainToInstance(Vendor, vendor);
 
     if (status === STATUS.ACTIVE) await this.certificates.assertReady(vendor.shop);
 
-    // Update the status field based on input
-    vendor.status = status === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE';
-
-    // Save the updated vendor entity
-    await this.vendorRepository.save(vendor);
-
+    const update = await this.vendorRepository.update(
+      { id: vendorId, status: vendor.status, is_deleted: false },
+      { status },
+    );
+    if (!update.affected) throw new ConflictException('Seller status changed. Refresh and try again.');
+    vendor.status = status;
     return plainToInstance(Vendor, vendor);
+  }
+
+  async assertNotSuspended(vendorId: number) {
+    if (await this.vendorRepository.existsBy({ id: vendorId, status: 'SUSPENDED' })) {
+      throw new ForbiddenException('Seller account is suspended.');
+    }
   }
 
   async updateVendorTrust(vendorId: number, status: BOOLEAN_TYPE): Promise<Vendor> {

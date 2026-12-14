@@ -1,11 +1,16 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { Strategy } from 'passport-custom';
 import fetch from 'node-fetch';
 import { Request } from 'express';
+import { VendorService } from '../../vendor/vendor.service';
 
 @Injectable()
 export class VendorGasStrategy extends PassportStrategy(Strategy, 'vendor-gas') {
+  constructor(private readonly vendors: VendorService) {
+    super();
+  }
+
   async validate(req: Request) {
     const authorizationHeader = req.headers['authorization'] as string | undefined;
     const userAgent = req.headers['user-agent'] as string | undefined;
@@ -54,14 +59,20 @@ export class VendorGasStrategy extends PassportStrategy(Strategy, 'vendor-gas') 
       }
 
       // Successful GAS validation → return a vendor-style user object
+      const roleType = userPayload.roleType || 'vendor';
+      const vendorId = roleType === 'sub-vendor' ? userPayload.main_vendor : userPayload.id;
+      const ownerId = Number(vendorId?.id ?? vendorId);
+      if (!Number.isSafeInteger(ownerId) || ownerId < 1) return null;
+      await this.vendors.assertNotSuspended(ownerId);
       return {
         id: userPayload.id,
         email: userPayload.email,
         role: 'vendor',
-        roleType: userPayload.roleType || 'vendor',
+        roleType,
         main_vendor: userPayload.main_vendor || null,
       };
     } catch (err) {
+      if (err instanceof ForbiddenException) throw err;
       // Network / GAS server error: don't break other auth flows.
       // Log it if you want, but return null so other strategies can run.
       console.error('Error validating GAS token:', err);

@@ -1106,7 +1106,10 @@ export class OrdersService {
         await manager.insert(OrderDelivery, {order_id: order.id, cod_due: order.total});
       }
       order.status = status;
-      order.status_history = [...order.status_history, {status, at: new Date().toISOString(), ...(note?.trim() ? {note: note.trim()} : {})}];
+      order.status_history = [
+        ...(order.status_history ?? []),
+        { status, at: new Date().toISOString(), ...(note?.trim() ? { note: note.trim() } : {}) },
+      ];
       await manager.save(order);
       await recordPosition(manager,order.id,status,user.id);
       return order;
