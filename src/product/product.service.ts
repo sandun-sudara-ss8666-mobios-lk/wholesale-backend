@@ -130,7 +130,7 @@ export class ProductService {
         throw new NotFoundException('Vendor does not have an active subscription plan.');
       }
 
-      if (vendor.billing_date) {
+      if (vendor.billing_date && vendor.subscriptionPlan.is_default !== 'Y') {
         const expiryDate = moment(vendor.billing_date)
           .add(vendor.subscriptionPlan.subscription_days, 'days')
           .add(vendor.subscriptionPlan.grace_period_days, 'days');
@@ -141,40 +141,6 @@ export class ProductService {
         }
       }
   
-
-      // New Product Count Validation**
-      if (createProductDto.is_new_product === 'Y') {
-        const newProductCount = await this.productRepository
-          .createQueryBuilder('product')
-          .where('product.shopId = :shopId', { shopId: shop.id })
-          .andWhere('product.is_new_product = :isNewProduct', { isNewProduct: "Y" })
-          .andWhere('product.is_deleted = false')
-          .getCount();
-
-        console.log(`Current New Product Count: ${newProductCount}`);
-        console.log(`Allowed New Product Count: ${vendor.subscriptionPlan.new_product_count}`);
-
-        if (newProductCount >= vendor.subscriptionPlan.new_product_count) {
-          throw new BadRequestException('New product limit exceeded for your subscription plan.');
-        }
-      }
-
-      // Featured Product Count Validation
-      if (createProductDto.is_featured === 'Y') {
-        const featuredProductCount = await this.productRepository
-          .createQueryBuilder('product')
-          .where('product.shopId = :shopId', { shopId: shop.id })
-          .andWhere('product.is_featured = :is_featured', { is_featured: "Y" })
-          .andWhere('product.is_deleted = false')
-          .getCount();
-
-        console.log(`Current Featured Product Count: ${featuredProductCount}`);
-        console.log(`Allowed Featured Product Count: ${vendor.subscriptionPlan.feature_product_count}`);
-
-        if (featuredProductCount >= vendor.subscriptionPlan.feature_product_count) {
-          throw new BadRequestException('Featured product limit exceeded for your subscription plan.');
-        }
-      }
 
       // Check bundle logic
       if (createProductDto.vendor_bundle_id) {
@@ -213,28 +179,6 @@ export class ProductService {
 
         if (bundleProductCount >= allowedBundleCount) {
           throw new BadRequestException(`Bundle ${isService ? 'service' : 'product'} limit exceeded.`);
-        }
-      } else {
-        // Count vendor's products NOT in a bundle
-        const vendorProductCount = await this.productRepository.createQueryBuilder("product")
-          .leftJoin("product.bundleProducts", "bundleProduct")
-          .where("product.shopId = :shopId", { shopId: shop.id })
-          .andWhere("product.is_deleted = false")
-          .andWhere("bundleProduct.id IS NULL")
-          .getCount();
-      
-        console.log('Subscription Plan count:', vendor.subscriptionPlan.product_count);
-        console.log('Vendor Product Count:', vendorProductCount);
-      
-        const productType = await this.productTypeRepository.findOne({ where: { id: createProductDto.product_type_id } });
-        const isService = productType?.name === 'Service';
-
-        const allowedCount = isService
-          ? vendor.subscriptionPlan.service_count
-          : vendor.subscriptionPlan.product_count;
-
-        if (vendorProductCount >= allowedCount) {
-          throw new BadRequestException(`Subscription ${isService ? 'service' : 'product'} limit exceeded.`);
         }
       }
     }
@@ -1759,42 +1703,6 @@ export class ProductService {
         throw new NotFoundException('Vendor does not have an active subscription plan.');
     }
 
-    // **🔹 Handle New Product Count Validation in Update**
-    if (createProductDto.is_new_product === 'Y' && product.is_new_product !== 'Y') {
-        const newProductCount = await this.productRepository
-          .createQueryBuilder('product')
-          .where('product.shopId = :shopId', { shopId: shop.id })
-          .andWhere('product.is_new_product = :isNewProduct', { isNewProduct: 'Y' })
-          .andWhere('product.is_deleted = false')
-          .andWhere('product.id != :productId', { productId: product.id }) // Exclude current product
-          .getCount();
-
-        console.log(`Current New Product Count: ${newProductCount}`);
-        console.log(`Allowed New Product Count: ${vendor.subscriptionPlan.new_product_count}`);
-
-        if (newProductCount >= vendor.subscriptionPlan.new_product_count) {
-            throw new BadRequestException('New product limit exceeded for your subscription plan.');
-        }
-    }
-
-    // Featured Product Validation
-    if (createProductDto.is_featured === 'Y' && product.is_featured !== 'Y') {
-      const featuredProductCount = await this.productRepository
-        .createQueryBuilder('product')
-        .where('product.shopId = :shopId', { shopId: shop.id })
-        .andWhere('product.is_featured = :is_featured', { is_featured: 'Y' })
-        .andWhere('product.is_deleted = false')
-        .andWhere('product.id != :productId', { productId: product.id }) // Exclude current product itself
-        .getCount();
-
-      console.log(`Current Featured Product Count: ${featuredProductCount}`);
-      console.log(`Allowed Featured Product Count: ${vendor.subscriptionPlan.feature_product_count}`);
-
-      if (featuredProductCount >= vendor.subscriptionPlan.feature_product_count) {
-        throw new BadRequestException('Featured product limit exceeded for your subscription plan.');
-      }
-    }
-
     // Handle vendor_bundle_id validation
     if (createProductDto.vendor_bundle_id) {
       const bundleVendor = await this.bundlePackageVendorRepository.findOne({
@@ -1830,27 +1738,6 @@ export class ProductService {
 
       if (bundleProductCount >= allowedBundleCount) {
         throw new BadRequestException(`Bundle ${isService ? 'service' : 'product'} limit exceeded.`);
-      }
-    } else {
-      // Validate under normal subscription limit (only if vendor_bundle_id is removed or null)
-      const vendorProductCount = await this.productRepository
-        .createQueryBuilder('product')
-        .leftJoin('product.bundleProducts', 'bundleProduct')
-        .where('product.shopId = :shopId', { shopId: shop.id })
-        .andWhere('product.is_deleted = false')
-        .andWhere('product.id != :currentProductId', { currentProductId: product.id })
-        .andWhere('bundleProduct.id IS NULL')
-        .getCount();
-
-      const productType = await this.productTypeRepository.findOne({ where: { id: createProductDto.product_type_id } });
-      const isService = productType?.name === 'Service';
-
-      const allowedCount = isService
-        ? vendor.subscriptionPlan.service_count
-        : vendor.subscriptionPlan.product_count;
-
-      if (vendorProductCount >= allowedCount) {
-        throw new BadRequestException(`Subscription ${isService ? 'service' : 'product'} limit exceeded.`);
       }
     }
 

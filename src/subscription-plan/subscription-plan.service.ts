@@ -1,3 +1,4 @@
+import { planLimit } from './subscription-access';
 import {
   BadRequestException,
   ConflictException,
@@ -39,31 +40,6 @@ type LegacyFeatureDefinition = {
 
 const LEGACY_FEATURES: LegacyFeatureDefinition[] = [
   {
-    key: 'product_limit',
-    column: 'product_count',
-    type: FeatureValueType.INTEGER,
-  },
-  {
-    key: 'service_limit',
-    column: 'service_count',
-    type: FeatureValueType.INTEGER,
-  },
-  {
-    key: 'featured_product_limit',
-    column: 'feature_product_count',
-    type: FeatureValueType.INTEGER,
-  },
-  {
-    key: 'new_product_limit',
-    column: 'new_product_count',
-    type: FeatureValueType.INTEGER,
-  },
-  {
-    key: 'banner_limit',
-    column: 'banner_count',
-    type: FeatureValueType.INTEGER,
-  },
-  {
     key: 'quotation_enabled',
     column: 'is_quotation_enabled',
     type: FeatureValueType.BOOLEAN,
@@ -97,6 +73,46 @@ export class SubscriptionPlanService {
     private readonly subscriptionSyncService: SubscriptionSyncService,
   ) {}
 
+  async onModuleInit(): Promise<void> {
+    const runner = this.dataSource.createQueryRunner();
+    await runner.connect();
+    const lock = 'wholesale_subscription_defaults';
+    try {
+      const [result] = await runner.query('SELECT GET_LOCK(?, 30) AS acquired', [lock]);
+      if (Number(result.acquired) !== 1) throw new Error('Could not lock subscription setup');
+      await runner.manager.transaction(async manager => {
+        const definitions = [
+          ['product_limit', 'Product Count', FeatureValueType.INTEGER],
+          ['banner_limit', 'Banner Count', FeatureValueType.INTEGER],
+          ['quotation_enabled', 'Quotations', FeatureValueType.BOOLEAN],
+          ['store_enabled', 'Storefront', FeatureValueType.BOOLEAN],
+          ['verified_badge_enabled', 'Verified Badge', FeatureValueType.BOOLEAN],
+        ] as const;
+        for (const [feature_key, name, value_type] of definitions) {
+          if (!await manager.existsBy(SubscriptionFeature, { feature_key })) {
+            await manager.save(manager.create(SubscriptionFeature, { feature_key, name, value_type }));
+          }
+        }
+        if (await manager.existsBy(SubscriptionPlan, { is_default: 'Y' })) return;
+        const plan = await manager.save(manager.create(SubscriptionPlan, {
+          subscription_name: 'Default', is_default: 'Y', price: 0, setup_price: 0,
+          subscription_days: 0, grace_period_days: 0, payment_reminder_days: 0,
+          is_quotation_enabled: true, is_store_enabled: true, is_verified_badge_enabled: true,
+          is_active: true,
+        }));
+        await this.syncLegacyFeatures(plan, manager);
+        await this.applyFeatureValues(plan, [
+          { feature_key: 'product_limit', value: 10, display_text: 'Up to 10 products' },
+          { feature_key: 'banner_limit', value: 5, display_text: 'Up to 5 active banners' },
+        ], manager, true);
+        await this.subscriptionSyncService.enqueuePlanEvent(plan.id, SubscriptionSyncEventType.CREATED, manager);
+      });
+    } finally {
+      try { await runner.query('SELECT RELEASE_LOCK(?)', [lock]); }
+      finally { await runner.release(); }
+    }
+  }
+
   async createSubscriptionPlan(dto: CreateSubscriptionPlanDto): Promise<any> {
     const existingPlan = await this.subscriptionPlanRepository.findOne({
       where: { subscription_name: dto.subscription_name },
@@ -110,11 +126,6 @@ export class SubscriptionPlanService {
     return this.dataSource.transaction(async (manager) => {
       const plan = manager.create(SubscriptionPlan, {
         subscription_name: dto.subscription_name,
-        product_count: dto.product_count ?? 0,
-        service_count: dto.service_count ?? 0,
-        feature_product_count: dto.feature_product_count,
-        new_product_count: dto.new_product_count,
-        banner_count: dto.banner_count,
         is_quotation_enabled: dto.is_quotation_enabled,
         is_store_enabled: dto.is_store_enabled,
         is_verified_badge_enabled: dto.is_verified_badge_enabled,
@@ -165,11 +176,6 @@ export class SubscriptionPlanService {
     return this.dataSource.transaction(async (manager) => {
       Object.assign(plan, {
         subscription_name: dto.subscription_name,
-        product_count: dto.product_count ?? plan.product_count,
-        service_count: dto.service_count ?? plan.service_count,
-        feature_product_count: dto.feature_product_count,
-        new_product_count: dto.new_product_count,
-        banner_count: dto.banner_count,
         is_quotation_enabled: dto.is_quotation_enabled,
         is_store_enabled: dto.is_store_enabled,
         is_verified_badge_enabled: dto.is_verified_badge_enabled,
@@ -182,6 +188,18 @@ export class SubscriptionPlanService {
       });
       const saved = await manager.save(plan);
       await this.syncLegacyFeatures(saved, manager);
+      if (dto.features) {
+        const selected = dto.features;
+        const assignments = await manager.find(SubscriptionPlanFeature, {
+          where: { plan_id: saved.id }, relations: ['feature'],
+        });
+        for (const assignment of assignments) {
+          if (['product_limit', 'banner_limit'].includes(assignment.feature.feature_key) &&
+              !selected.some(item => item.feature_id === assignment.feature_id || item.feature_key === assignment.feature.feature_key)) {
+            await manager.remove(assignment);
+          }
+        }
+      }
       await this.applyFeatureValues(saved, dto.features ?? [], manager, true);
       await this.subscriptionSyncService.enqueuePlanEvent(
         saved.id,
@@ -331,6 +349,12 @@ export class SubscriptionPlanService {
     if (!feature)
       throw new NotFoundException(`Feature with ID ${dto.id} not found`);
 
+    const predefined = ['product_limit', 'banner_limit', ...LEGACY_FEATURES.map(item => item.key)];
+    if (predefined.includes(feature.feature_key) &&
+        ((dto.feature_key && dto.feature_key !== feature.feature_key) ||
+         (dto.value_type && dto.value_type !== feature.value_type))) {
+      throw new ConflictException('Predefined feature keys and types are fixed.');
+    }
     if (dto.value_type && dto.value_type !== feature.value_type) {
       const assigned = await this.planFeatureRepository.exist({
         where: { feature_id: feature.id },
@@ -471,19 +495,10 @@ export class SubscriptionPlanService {
   }
 
   async getNumericLimit(planId: number, featureKey: string): Promise<number> {
-    let value: unknown;
-    try {
-      value = await this.getFeatureValue(planId, featureKey);
-    } catch (error) {
-      if (!(error instanceof NotFoundException)) throw error;
-      const legacy = LEGACY_FEATURES.find(
-        (item) =>
-          item.key === featureKey && item.type === FeatureValueType.INTEGER,
-      );
-      if (!legacy) throw error;
-      const plan = await this.requirePlan(planId);
-      value = Number(plan[legacy.column] ?? 0);
+    if (featureKey === 'product_limit' || featureKey === 'banner_limit') {
+      return planLimit(this.dataSource.manager, planId, featureKey);
     }
+    const value = await this.getFeatureValue(planId, featureKey);
     if (typeof value !== 'number')
       throw new BadRequestException(`Feature '${featureKey}' is not numeric`);
     return value;
@@ -518,7 +533,7 @@ export class SubscriptionPlanService {
     return bundles.reduce(
       (count, item) =>
         count + (!item.isExpired ? item.bundlePackage.product_count : 0),
-      subscription.product_count,
+      await planLimit(this.dataSource.manager, subscription.id, 'product_limit'),
     );
   }
 
@@ -528,7 +543,7 @@ export class SubscriptionPlanService {
   ): Promise<number> {
     void vendorId;
     const subscription = await this.requirePlan(subscriptionId);
-    return subscription.banner_count;
+    return planLimit(this.dataSource.manager, subscription.id, 'banner_limit');
   }
 
   async getQuotationEnabled(
@@ -538,15 +553,6 @@ export class SubscriptionPlanService {
     void vendorId;
     const subscription = await this.requirePlan(subscriptionId);
     return subscription.is_quotation_enabled;
-  }
-
-  async getFeatureProductCount(
-    subscriptionId: number,
-    vendorId: number,
-  ): Promise<number> {
-    void vendorId;
-    const subscription = await this.requirePlan(subscriptionId);
-    return subscription.feature_product_count;
   }
 
   async updateAddressToDefault(id: number): Promise<string> {
@@ -675,6 +681,10 @@ export class SubscriptionPlanService {
     manager: EntityManager,
     existing?: SubscriptionPlanFeature | null,
   ): Promise<SubscriptionPlanFeature> {
+    if (['product_limit', 'banner_limit'].includes(feature.feature_key) &&
+        (typeof value !== 'number' || !Number.isInteger(value) || value < 0)) {
+      throw this.invalidValue(feature, 'a non-negative integer');
+    }
     const typedColumns = this.validateAndMapValue(feature, value);
     const repository = manager.getRepository(SubscriptionPlanFeature);
     const assignment =
@@ -856,31 +866,4 @@ export class SubscriptionPlanService {
     }
   }
 
-  private async getNumericLimitWithLegacyFallback(
-    planId: number,
-    key: string,
-    legacyColumn: keyof SubscriptionPlan,
-  ): Promise<number> {
-    try {
-      return await this.getNumericLimit(planId, key);
-    } catch (error) {
-      if (!(error instanceof NotFoundException)) throw error;
-      const plan = await this.requirePlan(planId);
-      return Number(plan[legacyColumn] ?? 0);
-    }
-  }
-
-  private async getBooleanWithLegacyFallback(
-    planId: number,
-    key: string,
-    legacyColumn: keyof SubscriptionPlan,
-  ): Promise<boolean> {
-    try {
-      return await this.checkBooleanFeature(planId, key);
-    } catch (error) {
-      if (!(error instanceof NotFoundException)) throw error;
-      const plan = await this.requirePlan(planId);
-      return Boolean(plan[legacyColumn]);
-    }
-  }
 }

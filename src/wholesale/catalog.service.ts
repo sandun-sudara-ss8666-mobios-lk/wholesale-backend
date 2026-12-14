@@ -1,3 +1,4 @@
+import { checkStoreCapacity, lockSubscriptionShop } from '../subscription-plan/subscription-access';
 import {event} from '../catalogue-reports/ledger';
 import {
   BadRequestException,
@@ -318,12 +319,16 @@ export class CatalogService {
     if (Object.keys(body).some((k) => !allowed.includes(k)))
       throw new BadRequestException('Unsupported listing field');
     return this.db.transaction(async (tx) => {
+      await lockSubscriptionShop(tx, shop.id);
       const source = await lockCatalog(tx, id);
       let listing = await tx.findOne(Product, {
         where: { shop: { id: shop.id }, catalog_product_id: id },
         relations: ['image'],
       });
       const creating = !listing;
+      if (creating || listing.is_deleted || (body.published && !listing.status)) {
+        await checkStoreCapacity(tx, shop.id, 'product_limit', creating || listing.is_deleted ? 1 : 0);
+      }
       if (!listing) {
         if (String(source.details?.status) === '0')
           throw new ConflictException('This catalog product is a draft');

@@ -1,3 +1,4 @@
+import { planLimit } from '../subscription-plan/subscription-access';
 import {BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException,} from '@nestjs/common';
 import {InjectRepository} from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
@@ -1260,216 +1261,6 @@ export class VendorService {
       throw new NotFoundException('Subscription plan not found');
     }
 
-    const shopId = vendor.shop.id;
-    const productsToMove = new Set<number>();
-
-    const productCounts = await this.vendorRepository.manager
-      .createQueryBuilder()
-      .select([
-        `SUM(CASE WHEN p.is_deleted = false AND p.product_type = pt_physical.id AND bp.id IS NULL THEN 1 ELSE 0 END) AS physicalTotal`,
-        `SUM(CASE WHEN p.is_deleted = false AND p.product_type = pt_service.id AND bp.id IS NULL THEN 1 ELSE 0 END) AS serviceTotal`,
-        `SUM(CASE WHEN p.is_featured = true AND p.is_deleted = false AND bp.id IS NULL THEN 1 ELSE 0 END) AS featured`,
-        `SUM(CASE WHEN p.is_new_product = 'Y' AND p.is_deleted = false AND bp.id IS NULL THEN 1 ELSE 0 END) AS newProduct`,
-      ])
-      .from('products', 'p')
-      .leftJoin('bundle_products', 'bp', 'bp.productId = p.id')
-      .leftJoin('product_type', 'pt_physical', 'pt_physical.name = :physical')
-      .leftJoin('product_type', 'pt_service', 'pt_service.name = :service')
-      .where('p.shopId = :shopId', { shopId })
-      .setParameters({ physical: 'Physical', service: 'Service' })
-      .getRawOne();
-
-    let totalProducts = parseInt(productCounts.total, 10) || 0;
-    let featuredProducts = parseInt(productCounts.featured, 10) || 0;
-    let newProducts = parseInt(productCounts.newProduct, 10) || 0;
-    const physicalTotal = parseInt(productCounts.physicalTotal, 10) || 0;
-    const serviceTotal = parseInt(productCounts.serviceTotal, 10) || 0;
-
-    const bannerCountResult = await this.vendorRepository.manager
-      .createQueryBuilder()
-      .select('COUNT(*)', 'count')
-      .from('shop_banner', 'b')
-      .leftJoin('bundle_banners', 'bb', 'bb.bannerId = b.id')
-      .where('b.shopId = :shopId', { shopId })
-      .andWhere('bb.id IS NULL')
-      .getRawOne();
-
-    const activeBanners = parseInt(bannerCountResult.count, 10) || 0;
-
-    const featureRestrictions = [];
-
-    // --- Check quotation products
-    if (totalProducts > 0 && vendor.subscriptionPlan?.is_quotation_enabled && !newPlan.is_quotation_enabled) {
-      const quotationProducts = await this.vendorRepository.manager
-        .createQueryBuilder()
-        .select('p.id')
-        .from('products', 'p')
-        .leftJoin('bundle_products', 'bp', 'bp.productId = p.id')
-        .where('p.shopId = :shopId', { shopId })
-        .andWhere('p.is_quotation_enabled = true')
-        .andWhere('p.is_deleted = false')
-        .andWhere('bp.id IS NULL')
-        .getMany();
-
-      quotationProducts.forEach(p => productsToMove.add(p.id));
-    }
-
-    // --- Recycle Bin
-    const recycleBinBundleVendor = await this.bundlePackageVendorRepository
-      .createQueryBuilder('bpv')
-      .leftJoinAndSelect('bpv.bundlePackage', 'bp')
-      .where('bpv.vendorId = :vendorId', { vendorId: vendor.id })
-      .andWhere('bp.bundle_package_name = :name', { name: 'Recycle Bin' })
-      .getOne();
-
-    if (!recycleBinBundleVendor) {
-      throw new NotFoundException('Recycle Bin bundle not assigned to vendor.');
-    }
-
-    const recycleBinId = recycleBinBundleVendor.id;
-
-    // --- Excess featured
-    if (featuredProducts > newPlan.feature_product_count) {
-      const excessFeatured = await this.vendorRepository.manager
-        .createQueryBuilder()
-        .select('p.id')
-        .from('products', 'p')
-        .leftJoin('bundle_products', 'bp', 'bp.productId = p.id')
-        .where('p.shopId = :shopId', { shopId })
-        .andWhere('p.is_featured = true')
-        .andWhere('p.is_deleted = false')
-        .andWhere('bp.id IS NULL')
-        .orderBy('p.created_datetime', 'DESC')
-        .limit(featuredProducts - newPlan.feature_product_count)
-        .getMany();
-
-      excessFeatured.forEach(p => productsToMove.add(p.id));
-    }
-
-    // --- Excess new products
-    if (newProducts > newPlan.new_product_count) {
-      const excessNew = await this.vendorRepository.manager
-        .createQueryBuilder()
-        .select('p.id')
-        .from('products', 'p')
-        .leftJoin('bundle_products', 'bp', 'bp.productId = p.id')
-        .where('p.shopId = :shopId', { shopId })
-        .andWhere('p.is_new_product = :newProduct', { newProduct: 'Y' })
-        .andWhere('p.is_deleted = false')
-        .andWhere('bp.id IS NULL')
-        .orderBy('p.created_datetime', 'DESC')
-        .limit(newProducts - newPlan.new_product_count)
-        .getMany();
-
-      excessNew.forEach(p => productsToMove.add(p.id));
-    }
-
-    // --- Recalculate product count
-    let currentPhysical = physicalTotal;
-    let currentService = serviceTotal;
-
-    const alreadyMovedProductIds = Array.from(productsToMove);
-
-    // Remove already-moved product types
-    if (alreadyMovedProductIds.length > 0) {
-      const movedTypes = await this.productRepository
-        .createQueryBuilder('p')
-        .select(['p.id', 'pt.name AS type'])
-        .leftJoin('p.product_type', 'pt')
-        .where('p.id IN (:...ids)', { ids: alreadyMovedProductIds })
-        .getRawMany();
-
-      movedTypes.forEach(({ id, type }) => {
-        if (type === 'Physical') currentPhysical--;
-        if (type === 'Service') currentService--;
-      });
-    }
-
-    if (currentPhysical > newPlan.product_count) {
-      const query = this.vendorRepository.manager
-        .createQueryBuilder()
-        .select('p.id')
-        .from('products', 'p')
-        .leftJoin('bundle_products', 'bp', 'bp.productId = p.id')
-        .leftJoin('p.product_type', 'pt')
-        .where('p.shopId = :shopId', { shopId })
-        .andWhere('p.is_deleted = false')
-        .andWhere('bp.id IS NULL')
-        .andWhere('pt.name = :type', { type: 'Physical' });
-
-      if (alreadyMovedProductIds.length > 0) {
-        query.andWhere('p.id NOT IN (:...already)', { already: alreadyMovedProductIds });
-      }
-
-      const excessPhysical = await query
-        .orderBy('p.created_datetime', 'DESC')
-        .limit(currentPhysical - newPlan.product_count)
-        .getMany();
-
-      excessPhysical.forEach(p => productsToMove.add(p.id));
-    }
-
-    if (currentService > newPlan.service_count) {
-      const query = this.vendorRepository.manager
-        .createQueryBuilder()
-        .select('p.id')
-        .from('products', 'p')
-        .leftJoin('bundle_products', 'bp', 'bp.productId = p.id')
-        .leftJoin('p.product_type', 'pt')
-        .where('p.shopId = :shopId', { shopId })
-        .andWhere('p.is_deleted = false')
-        .andWhere('bp.id IS NULL')
-        .andWhere('pt.name = :type', { type: 'Service' });
-
-      if (alreadyMovedProductIds.length > 0) {
-        query.andWhere('p.id NOT IN (:...already)', { already: alreadyMovedProductIds });
-      }
-
-      const excessService = await query
-        .orderBy('p.created_datetime', 'DESC')
-        .limit(currentService - newPlan.service_count)
-        .getMany();
-
-      excessService.forEach(p => productsToMove.add(p.id));
-    }
-
-    // --- Move products to recycle bin
-    for (const prodId of productsToMove) {
-      await this.productRepository.update(prodId, { is_deleted: true });
-      const bundleProduct = new BundleProduct();
-      bundleProduct.product = { id: prodId } as any;
-      bundleProduct.bundle_package_vendor = { id: recycleBinId } as any;
-      bundleProduct.is_expired = BOOLEAN_TYPE.N;
-      await this.bundleProductRepository.save(bundleProduct);
-
-      // Decrease product count for vendor
-      await this.updateVendorProductCount(vendor.id, false);
-    }
-
-    // --- Move excess banners
-    if (activeBanners > newPlan.banner_count) {
-      const excessBanners = await this.vendorRepository.manager
-        .createQueryBuilder()
-        .select('b.id')
-        .from('shop_banner', 'b')
-        .leftJoin('bundle_banners', 'bb', 'bb.bannerId = b.id')
-        .where('b.shopId = :shopId', { shopId })
-        .andWhere('bb.id IS NULL')
-        .orderBy('b.created_datetime', 'DESC')
-        .limit(activeBanners - newPlan.banner_count)
-        .getMany();
-
-      for (const banner of excessBanners) {
-        await this.shopBannerRepository.update(banner.id, { is_active: false });
-        const bundleBanner = new BundleBanner();
-        bundleBanner.banner = { id: banner.id } as any;
-        bundleBanner.bundle_package_vendor = { id: recycleBinId } as any;
-        bundleBanner.is_expired = BOOLEAN_TYPE.N;
-        await this.bundleBannerRepository.save(bundleBanner);
-      }
-    }
-
-    // --- Final save
     vendor.subscriptionPlan = newPlan;
     await this.vendorRepository.save(vendor);
 
@@ -1626,32 +1417,11 @@ export class VendorService {
       throw new NotFoundException('Vendor subscription plan not found.');
     }
 
-    // Get physical and service product limits from subscription plan
-    const totalPhysicalAllowed = subscriptionPlan.product_count ?? 0;
-    const totalServiceAllowed = subscriptionPlan.service_count ?? 0;
-
-    // Count current physical and service products not in bundle
-    const productCounts = await this.vendorRepository.manager
-      .createQueryBuilder()
-      .select([
-        `SUM(CASE WHEN p.product_type = pt_physical.id AND p.is_deleted = false AND bp.id IS NULL THEN 1 ELSE 0 END) AS physicalCount`,
-        `SUM(CASE WHEN p.product_type = pt_service.id AND p.is_deleted = false AND bp.id IS NULL THEN 1 ELSE 0 END) AS serviceCount`,
-      ])
-      .from('products', 'p')
-      .leftJoin('bundle_products', 'bp', 'bp.productId = p.id')
-      .leftJoin('product_type', 'pt_physical', 'pt_physical.name = :physical')
-      .leftJoin('product_type', 'pt_service', 'pt_service.name = :service')
-      .where('p.shopId = :shopId', { shopId })
-      .setParameters({ physical: 'Physical', service: 'Service' })
-      .getRawOne();
-
-    const currentPhysical = parseInt(productCounts.physicalCount || 0);
-    const currentService = parseInt(productCounts.serviceCount || 0);
-
-    const subscriptionAvailable = {
-      availableProducts: Math.max(totalPhysicalAllowed - currentPhysical, 0),
-      availableServices: Math.max(totalServiceAllowed - currentService, 0),
-    };
+    const planSlots = await planLimit(this.vendorRepository.manager, subscriptionPlan.id, 'product_limit');
+    const adoptedProducts = await this.productRepository.createQueryBuilder('product')
+      .where('product.shopId = :shopId', { shopId })
+      .andWhere('product.catalog_product_id IS NOT NULL AND product.is_deleted = false')
+      .getCount();
 
     // Fetch all active bundles for the vendor
     const allRelations = await this.bundlePackageVendorRepository.find({
@@ -1706,8 +1476,7 @@ export class VendorService {
     return {
       subscription: {
         subscriptionPlan,
-        availableProducts: subscriptionAvailable.availableProducts,
-        availableServices: subscriptionAvailable.availableServices,
+        availableProducts: Math.max(planSlots - adoptedProducts, 0),
       },
       bundles: bundles.filter(b => b !== null),
     };
