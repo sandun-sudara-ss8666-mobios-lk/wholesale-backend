@@ -457,7 +457,7 @@ export class PaymentsService {
       case DATA_TYPE.SUBSCRIPTION_PAYMENT:
       case DATA_TYPE.SUBSCRIPTION_UPGRADE: {
         const subscription = await this.subscriptionPlanRepository.findOne({
-          where: { id: payment.data_id },
+          where: { id: payment.data_id }, relations: ['plan_features', 'plan_features.feature'],
         });
         result.subscription = subscription;
         break;
@@ -572,12 +572,12 @@ export class PaymentsService {
       payment.is_processed = 'Y';
     }
     else if (payment.data_type === DATA_TYPE.SUBSCRIPTION_PAYMENT) {
-      await this.vendorRepository.update(payment.vendor.id, { billing_date: new Date() });
+      await this.vendorRepository.update(payment.vendor.id, { billing_date: new Date(), is_subscription_expired: 'N' });
       payment.is_processed = 'Y';
     }
     else if (payment.data_type === DATA_TYPE.SUBSCRIPTION_UPGRADE) {
       await this.vendorService.changeSubscriptionPlan(payment.vendor.id, payment.data_id);
-      await this.vendorRepository.update(payment.vendor.id, { billing_date: new Date() });
+      await this.vendorRepository.update(payment.vendor.id, { billing_date: new Date(), is_subscription_expired: 'N' });
       payment.is_processed = 'Y';
     }
     else if (payment.data_type === DATA_TYPE.ORDER_PAYMENT) {

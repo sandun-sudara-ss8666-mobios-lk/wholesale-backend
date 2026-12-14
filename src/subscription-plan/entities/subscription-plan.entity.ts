@@ -9,23 +9,8 @@ export class SubscriptionPlan extends Auditable {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @Column({ type: 'int', default: 0 })
-  product_count: number;
-
-  @Column({ type: 'int', default: 0 })
-  service_count: number;
-
   @Column({ type: 'varchar', length: 150 })
   subscription_name: string;
-
-  @Column({ type: 'int', default: 0 })
-  feature_product_count: number;
-
-  @Column({ type: 'int', default: 0 })
-  new_product_count: number;
-
-  @Column({ type: 'int', default: 0 })
-  banner_count: number;
 
   @Column({ type: 'boolean', default: false })
   is_quotation_enabled: boolean;

@@ -52,7 +52,8 @@ Important fields include:
 | `is_default` | Existing `Y`/`N` default-plan flag. |
 | `is_active` | Controls whether the plan can be selected for new active subscriptions. |
 | `version` | Optimistic version inherited from `Auditable`; used by synchronization consumers. |
-| Legacy entitlement columns | Product, service, banner, featured-product, new-product, quotation, store, and verified-badge values. |
+| `grace_period_days` | Additional days of access after the billing term. |
+| `payment_reminder_days` | Days before the term ends to send the renewal reminder. |
 
 New plans are active by default. A default plan cannot be inactivated, and an
 inactive plan cannot be selected as the default.
@@ -137,24 +138,24 @@ External subscription integration uses:
 | `subscriptionPlan` | Current Marketplace subscription plan. |
 | `is_subscription_expired` | Updated from the external subscription status. |
 
-## Legacy Feature Mapping
+## Subscription features and limits
 
-Existing plan entitlement columns remain supported and are mirrored into dynamic
-features when matching feature definitions exist:
+The plan editor assigns `product_limit` and `banner_limit` in
+`subscription_plan_feature`. The integer is the enforced limit. The same row
+stores editable customer-facing display text. An unassigned limit contributes
+zero slots. Active purchased bundles add capacity. Featured and New Arrival
+are product labels.
 
-| Feature key | Legacy plan column |
-| --- | --- |
-| `product_limit` | `product_count` |
-| `service_limit` | `service_count` |
-| `featured_product_limit` | `feature_product_count` |
-| `new_product_limit` | `new_product_count` |
-| `banner_limit` | `banner_count` |
-| `quotation_enabled` | `is_quotation_enabled` |
-| `store_enabled` | `is_store_enabled` |
-| `verified_badge_enabled` | `is_verified_badge_enabled` |
+A catalog product takes one slot when added to a shop, including when saved
+unpublished. Restoring it takes a slot again. An active shop banner takes one
+banner slot. Reducing a limit preserves existing listings. Operations consuming
+capacity lock the shop and check usage in the same transaction as the write.
 
-This preserves existing entitlement enforcement while allowing clients to render
-features dynamically.
+Startup ensures all five predefined definitions exist. If no default plan
+exists, it creates a free Default plan with 10 products, 5 active banners,
+quotations, storefront access, and the verified badge enabled. Existing defaults
+retain their assignments. Run the quota migration before starting updated code
+against an existing database, with TypeORM schema synchronization disabled.
 
 ## Internal Subscription APIs
 
@@ -214,19 +215,14 @@ The runtime value must match the feature definition:
   "subscription_days": 30,
   "grace_period_days": 5,
   "payment_reminder_days": 3,
-  "product_count": 100,
-  "service_count": 20,
-  "feature_product_count": 10,
-  "new_product_count": 10,
-  "banner_count": 5,
   "is_quotation_enabled": true,
   "is_store_enabled": true,
   "is_verified_badge_enabled": true,
   "features": [
     {
-      "feature_key": "analytics_enabled",
-      "value": true,
-      "display_text": "Advanced analytics included"
+      "feature_key": "product_limit",
+      "value": 100,
+      "display_text": "Up to 100 products"
     }
   ]
 }
