@@ -1,15 +1,17 @@
-import { IsInt, IsNumber, IsNotEmpty, IsOptional, IsBoolean, IsString } from 'class-validator';
+import {
+  IsInt,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+} from 'class-validator';
 
 export class CreateBundlePackageDto {
-    
   @IsOptional()
   id: number;
 
   @IsOptional()
   product_count: number;
-
-  @IsOptional()
-  service_count: number;
 
   @IsOptional()
   feature_product_count: number;

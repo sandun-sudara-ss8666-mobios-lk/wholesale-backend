@@ -1,113 +1,123 @@
-import {event,recordPosition} from '../catalogue-reports/ledger';
-import {ExchangeRateSet} from '../exchange-rates/exchange-rate-set.entity';
-import {rateFor} from '../exchange-rates/money';
-import {CatalogCost} from '../catalogue-reports/report.entity';
+import { event, recordPosition } from '../catalogue-reports/ledger';
+import { ExchangeRateSet } from '../exchange-rates/exchange-rate-set.entity';
+import { allocateMoney, D, rateFor, roundMoney } from '../exchange-rates/money';
+import { CatalogCost } from '../catalogue-reports/report.entity';
 import { OrderDelivery } from './entities/order-delivery.entity';
 import { districtByCity } from '../district/city-district';
 import { changeCatalogStock } from '../wholesale/catalog-stock';
 import { PricingService } from '../exchange-rates/pricing.service';
-import { D, roundMoney, allocateMoney } from '../exchange-rates/money';
 import { Shop } from '../shop/entities/shop.entity';
 import { Vendor } from '../vendor/entities/vendor.entity';
-import { ConflictException } from '@nestjs/common';
 /* eslint-disable prettier/prettier */
 /* eslint-disable prefer-const */
 /* eslint-disable prettier/prettier */
 /* eslint-disable @typescript-eslint/no-unused-vars */
 /* eslint-disable prettier/prettier */
-import {BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, UnauthorizedException} from '@nestjs/common';
-import {CreateOrderDto} from './dto/create-order.dto';
-import {UpdateOrderDto} from './dto/update-order.dto';
-import {UploadBankSlipDto} from './dto/upload-bank-slip.dto';
-import {InjectRepository} from "@nestjs/typeorm";
-import {Brackets, EntityManager, In, Repository} from "typeorm";
-import {CartProduct} from "../cart/entities/cart-product.entity";
-import {ShippingAddressService} from "../shipping-address/shipping-address.service";
-import {BillingAddressService} from "../billing-address/billing-address.service";
-import {CreateShippingAddressDto} from "../shipping-address/dto/create-shipping-address.dto";
-import {CreateBillingAddressDto} from "../billing-address/dto/create-billing-address.dto";
-import {Orders} from "./entities/order.entity";
-import {Product} from "../product/entities/product.entity";
-import {OrderProduct} from "../order-product/entities/order-product.entity";
-import {ProductAttributeCombination} from "../product-attribute-combination/entities/product-attribute-combination.entity";
-import {User} from "../user/entities/user.entity";
-import {Payment} from "../payments/entities/payment.entity";
-import {Admin} from "../admin/entities/admin.entity";
-import {validateParams} from "../common/helpers/validator.helper";
-import {IsInt, IsOptional, Min} from "class-validator";
-import {applyAudit, ExcelExportHelper, paginate} from "../common/helpers/common.helper";
-import { VendorService } from 'src/vendor/vendor.service';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { CreateOrderDto } from './dto/create-order.dto';
+import { UpdateOrderDto } from './dto/update-order.dto';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Brackets, EntityManager, In, Repository } from 'typeorm';
+import { CartProduct } from '../cart/entities/cart-product.entity';
+import { ShippingAddressService } from '../shipping-address/shipping-address.service';
+import { BillingAddressService } from '../billing-address/billing-address.service';
+import { CreateShippingAddressDto } from '../shipping-address/dto/create-shipping-address.dto';
+import { CreateBillingAddressDto } from '../billing-address/dto/create-billing-address.dto';
+import { Orders } from './entities/order.entity';
+import { Product } from '../product/entities/product.entity';
+import { OrderProduct } from '../order-product/entities/order-product.entity';
+import { ProductAttributeCombination } from '../product-attribute-combination/entities/product-attribute-combination.entity';
+import { User } from '../user/entities/user.entity';
+import { Payment } from '../payments/entities/payment.entity';
+import { validateParams } from '../common/helpers/validator.helper';
+import {
+  applyAudit,
+  ExcelExportHelper,
+  paginate,
+} from '../common/helpers/common.helper';
 import {
   ACCOUNT_STATUS,
   ADDRESS_TYPE,
   CHECKOUT_SOURCE,
   CHECKOUT_TYPE,
   DATA_TYPE,
-  DISCOUNTMETHOD,
   ORDER_STATUS,
   PAYMENT_METHOD,
   PAYMENT_STATUS,
   PAYMENT_STATUS_METHOD,
   STATUS,
-  TAXMODEL,
   TXN_TYPE,
   USER_TYPE,
-} from "../utils/types";
-import {plainToInstance} from "class-transformer";
-import {UserAddressService} from "../user-address/user-address.service";
-import {CreateUserAddressDto} from "../user-address/dto/create-user-address.dto";
-import {CartService} from "../cart/cart.service";
+} from '../utils/types';
+import { UserAddressService } from '../user-address/user-address.service';
+import { CreateUserAddressDto } from '../user-address/dto/create-user-address.dto';
 import { ProductHistoryService } from 'src/product-history/product-history.service';
 import { MailService } from 'src/mail/mail.service';
-import { UserGuestService } from 'src/user/user-guest.service';
-import { MediaService } from 'src/media/media.service';
-import { ConfigurationService } from 'src/configuration/configuration.service';
 import { OfferService } from 'src/offer/offer.service';
 import * as crypto from 'crypto';
 import * as bcrypt from 'bcrypt';
 
 @Injectable()
 export class OrdersService {
-
   private readonly logger = new Logger(OrdersService.name);
 
   constructor(
-      @InjectRepository(Orders)
-      private readonly ordersRepository: Repository<Orders>,
-      private readonly shippingService: ShippingAddressService,
-      private readonly userAddressService: UserAddressService,
-      private readonly billingService: BillingAddressService,
-      @InjectRepository(User)
-      private readonly userRepository: Repository<User>,
-      @InjectRepository(Payment)
-      private readonly paymentRepository: Repository<Payment>,
-      private readonly productHistoryService: ProductHistoryService,
-      private readonly mailService: MailService,
-      private readonly offerService: OfferService,
-      private readonly pricingService: PricingService,
+    @InjectRepository(Orders)
+    private readonly ordersRepository: Repository<Orders>,
+    private readonly shippingService: ShippingAddressService,
+    private readonly userAddressService: UserAddressService,
+    private readonly billingService: BillingAddressService,
+    @InjectRepository(User)
+    private readonly userRepository: Repository<User>,
+    @InjectRepository(Payment)
+    private readonly paymentRepository: Repository<Payment>,
+    private readonly productHistoryService: ProductHistoryService,
+    private readonly mailService: MailService,
+    private readonly offerService: OfferService,
+    private readonly pricingService: PricingService,
   ) {}
 
   async create(createOrderDto: CreateOrderDto, user: any) {
     // ── 1. Determine Actor (User vs Guest) ──────────────────────────────────
     const isGuest = user?.role === 'guest_user';
-    const effectiveUserId = Number(user?.id ?? user?.user_id ?? user?.guest_id ?? createOrderDto.user_id ?? createOrderDto.guest_id);
+    const effectiveUserId = Number(
+      user?.id ??
+        user?.user_id ??
+        user?.guest_id ??
+        createOrderDto.user_id ??
+        createOrderDto.guest_id,
+    );
 
     // ── 2. Validate Essential Params ────────────────────────────────────────
     validateParams(createOrderDto, ['billing', 'product', 'payment_method']);
-    if (createOrderDto.payment_method !== PAYMENT_METHOD.CASH) throw new BadRequestException('Only cash on delivery is supported');
+    if (createOrderDto.payment_method !== PAYMENT_METHOD.CASH)
+      throw new BadRequestException('Only cash on delivery is supported');
 
-    const isDeliver = (createOrderDto.shipping_method ?? 'DELIVERY') === 'DELIVERY';
+    const isDeliver =
+      (createOrderDto.shipping_method ?? 'DELIVERY') === 'DELIVERY';
 
     // ── 3. Fetch or Provision User Entity ───────────────────────────────────
     let userEntity: User | null = null;
     if (effectiveUserId && !isNaN(effectiveUserId)) {
-      userEntity = await this.userRepository.findOne({ where: { id: effectiveUserId } });
+      userEntity = await this.userRepository.findOne({
+        where: { id: effectiveUserId },
+      });
     }
 
     if (!userEntity && isGuest) {
       const guestEmail = this.normalizeEmail(createOrderDto.billing?.email);
       if (guestEmail) {
-        userEntity = await this.userRepository.findOne({ where: { email: guestEmail, user_type: USER_TYPE.GUEST } });
+        userEntity = await this.userRepository.findOne({
+          where: { email: guestEmail, user_type: USER_TYPE.GUEST },
+        });
       }
       if (!userEntity) {
         userEntity = await this.userRepository.save(
@@ -132,15 +142,20 @@ export class OrdersService {
     let billingAddress = null;
 
     if (isDeliver) {
-      this.validateCheckoutAddresses(
-        createOrderDto,
-        isDeliver,
+      this.validateCheckoutAddresses(createOrderDto, isDeliver);
+      shippingAddress = await this.shippingService.addShipping(
+        createOrderDto.shipping,
       );
-      shippingAddress = await this.shippingService.addShipping(createOrderDto.shipping);
-      billingAddress = await this.billingService.addBilling(createOrderDto.billing);
+      billingAddress = await this.billingService.addBilling(
+        createOrderDto.billing,
+      );
     }
 
-    if (isDeliver && (createOrderDto.is_address_save === 'Y' || createOrderDto.is_address_save === 'true')) {
+    if (
+      isDeliver &&
+      (createOrderDto.is_address_save === 'Y' ||
+        createOrderDto.is_address_save === 'true')
+    ) {
       const groupId = this.groupId();
       const isDefault = createOrderDto?.is_default_address === 'Y' ? 'Y' : 'N';
 
@@ -164,10 +179,12 @@ export class OrdersService {
         ),
       );
     }
-    
+
     // ── 6. Guest Account Provisioning / Linking ──────────────────────────────
     let linkedUser: User | null = userEntity;
-    let accountStatus: string = isGuest ? ACCOUNT_STATUS.NONE : ACCOUNT_STATUS.ACTIVE;
+    let accountStatus: string = isGuest
+      ? ACCOUNT_STATUS.NONE
+      : ACCOUNT_STATUS.ACTIVE;
 
     if (isGuest && userEntity) {
       const guestCustomerResult = await this.handleGuestCustomer(
@@ -181,8 +198,16 @@ export class OrdersService {
     // ── 7. Initialize Order Entity ──────────────────────────────────────────
     const confirmationToken = isGuest ? crypto.randomUUID() : null;
     const auditActor = isGuest
-      ? { id: userEntity?.id ?? null, role: 'guest_user', roleType: 'guest_user' }
-      : (user ?? { id: userEntity?.id ?? null, role: 'user', roleType: 'user' });
+      ? {
+          id: userEntity?.id ?? null,
+          role: 'guest_user',
+          roleType: 'guest_user',
+        }
+      : (user ?? {
+          id: userEntity?.id ?? null,
+          role: 'user',
+          roleType: 'user',
+        });
 
     const orders = new Orders();
     orders.shippingAddress = shippingAddress;
@@ -190,7 +215,9 @@ export class OrdersService {
     orders.shipping_method = createOrderDto.shipping_method ?? 'DELIVERY';
     orders.status = ORDER_STATUS.PENDING;
     orders.payment_status = PAYMENT_STATUS.PENDING;
-    orders.status_history = [{status: ORDER_STATUS.PENDING, at: new Date().toISOString()}];
+    orders.status_history = [
+      { status: ORDER_STATUS.PENDING, at: new Date().toISOString() },
+    ];
     orders.order_id = this.generateOrderNumber();
     orders.checkout_type = isGuest ? CHECKOUT_TYPE.GUEST : CHECKOUT_TYPE.USER;
     orders.confirmation_token = confirmationToken;
@@ -198,43 +225,58 @@ export class OrdersService {
     orders.total = 0;
 
     applyAudit(orders, auditActor, true);
-    const {finalOrder, payment_id} = await this.ordersRepository.manager.transaction(async manager => {
-      const quote = await this.quote(createOrderDto, manager);
-      if (quote.quote_token !== createOrderDto.quote_token) {
-        throw new ConflictException({ message: 'Prices or exchange rates changed. Review the updated checkout total.', quote });
-      }
-      orders.shop = { id: quote.shop_id } as Shop;
-      orders.currency = quote.currency;
-      const ordersSaved = await manager.save(Orders, orders);
-      await this.processOrderItems(
-        await this.resolveProductsToOrder(createOrderDto), ordersSaved,
-        linkedUser?.id ?? null, createOrderDto.checkout_source ?? CHECKOUT_SOURCE.BUY_NOW,
-        isDeliver, auditActor, manager, quote,
-      );
-      ordersSaved.total = Number(quote.total);
-      ordersSaved.offer_code = createOrderDto.offer_code?.trim().toUpperCase() || null;
-      ordersSaved.offer_discount_amount = Number(quote.order_discount);
-      await manager.update(Shop, quote.shop_id, { currency_locked: true });
-      if (ordersSaved.offer_code) await this.offerService.markCodeAsUsed(ordersSaved.offer_code, ordersSaved.id, manager);
-      await manager.save(Orders, ordersSaved);
-      const payment = manager.create(Payment, {
-        user: linkedUser,
-        data_id: ordersSaved.id,
-        data_type: DATA_TYPE.ORDER_PAYMENT,
-        payment_method: PAYMENT_METHOD.CASH,
-        amount: ordersSaved.total,
-        payment_status: PAYMENT_STATUS_METHOD.PENDING,
-        txn_type: TXN_TYPE.CUSTOMER,
-        reference_number: `COD-${ordersSaved.id}`,
-        is_checked: 'N',
-        is_processed: 'N',
-        country: 'LK',
+    const { finalOrder, payment_id } =
+      await this.ordersRepository.manager.transaction(async (manager) => {
+        const quote = await this.quote(createOrderDto, manager);
+        if (quote.quote_token !== createOrderDto.quote_token) {
+          throw new ConflictException({
+            message:
+              'Prices or exchange rates changed. Review the updated checkout total.',
+            quote,
+          });
+        }
+        orders.shop = { id: quote.shop_id } as Shop;
+        orders.currency = quote.currency;
+        const ordersSaved = await manager.save(Orders, orders);
+        await this.processOrderItems(
+          await this.resolveProductsToOrder(createOrderDto),
+          ordersSaved,
+          linkedUser?.id ?? null,
+          createOrderDto.checkout_source ?? CHECKOUT_SOURCE.BUY_NOW,
+          isDeliver,
+          auditActor,
+          manager,
+          quote,
+        );
+        ordersSaved.total = Number(quote.total);
+        ordersSaved.offer_code =
+          createOrderDto.offer_code?.trim().toUpperCase() || null;
+        ordersSaved.offer_discount_amount = Number(quote.order_discount);
+        await manager.update(Shop, quote.shop_id, { currency_locked: true });
+        if (ordersSaved.offer_code)
+          await this.offerService.markCodeAsUsed(
+            ordersSaved.offer_code,
+            ordersSaved.id,
+            manager,
+          );
+        await manager.save(Orders, ordersSaved);
+        const payment = manager.create(Payment, {
+          user: linkedUser,
+          data_id: ordersSaved.id,
+          data_type: DATA_TYPE.ORDER_PAYMENT,
+          payment_method: PAYMENT_METHOD.CASH,
+          amount: ordersSaved.total,
+          payment_status: PAYMENT_STATUS_METHOD.PENDING,
+          txn_type: TXN_TYPE.CUSTOMER,
+          reference_number: `COD-${ordersSaved.id}`,
+          is_checked: 'N',
+          is_processed: 'N',
+          country: 'LK',
+        });
+        const savedPayment = await manager.save(payment);
+        await recordPosition(manager, ordersSaved.id, 'Checkout');
+        return { finalOrder: ordersSaved, payment_id: savedPayment.id };
       });
-      const savedPayment = await manager.save(payment);
-      await recordPosition(manager,ordersSaved.id,'Checkout');
-      return {finalOrder: ordersSaved, payment_id: savedPayment.id};
-
-    });
 
     try {
       await this.notifyOrderPlaced(finalOrder, createOrderDto);
@@ -261,35 +303,51 @@ export class OrdersService {
     };
   }
 
-  private validateCheckoutAddresses(
-    dto: CreateOrderDto,
-    isDeliver: boolean,
-  ): void {
-    const requiredAddressFields = [
-      'email',
-      'contact_name',
-      'contact_phone',
-      'address_type',
-      'country',
-      'city',
-      'zip_code',
-      'address',
-    ];
-
-    validateParams(dto, ['billing']);
-    validateParams(dto.billing, requiredAddressFields, 'billing');
-
-    if (isDeliver) {
-      validateParams(dto, ['shipping']);
-      validateParams(
-        dto.shipping,
-        [...requiredAddressFields, 'district_id', 'city_id'],
-        'shipping',
-      );
-      if (districtByCity[Number(dto.shipping.city_id)] !== Number(dto.shipping.district_id) || !districtByCity[Number(dto.shipping.city_id)]) {
-        throw new BadRequestException('Select a city within the delivery district');
-      }
-    }
+  async quote(dto: CreateOrderDto, manager?: EntityManager) {
+    const quote = await this.pricingService.quote(
+      {
+        product: await this.resolveProductsToOrder(dto),
+        shipping_method: dto.shipping_method,
+      },
+      manager,
+    );
+    const code = dto.offer_code?.trim().toUpperCase();
+    const offer = code
+      ? await this.offerService.validateOfferCode(
+          { code, items: dto.product } as any,
+          Number(quote.subtotal),
+          manager,
+        )
+      : null;
+    const orderDiscount = roundMoney(
+      D.min(
+        offer?.discount_amount || 0,
+        new D(quote.subtotal).minus(quote.discount),
+      ),
+      quote.currency,
+    );
+    const allocations = allocateMoney(
+      orderDiscount,
+      quote.lines.map((line) =>
+        new D(line.subtotal).minus(line.discount).toString(),
+      ),
+      quote.currency,
+    );
+    const lines = quote.lines.map((line, index) => ({
+      ...line,
+      order_discount_amount: allocations[index],
+    }));
+    const result = {
+      ...quote,
+      lines,
+      offer_code: code || null,
+      order_discount: orderDiscount,
+      total: roundMoney(
+        D.max(0, new D(quote.total).minus(orderDiscount)),
+        quote.currency,
+      ),
+    };
+    return { ...result, quote_token: this.pricingService.token(result) };
   }
 
   // ─── Resolve the list of {product_id, variation_id, qty} to order ──────────
@@ -315,215 +373,25 @@ export class OrdersService {
     return userAddress;
   }
 
-  private async resolveProductsToOrder(
-    dto: CreateOrderDto,
-  ): Promise<Array<{ product_id: string; variation_id: number | null; qty: number }>> {
-    if (!dto.product || dto.product.length === 0) {
-      throw new BadRequestException('product[] is required for checkout');
-    }
-
-    for (const item of dto.product) {
-      validateParams(item, ['qty', 'product_id']);
-    }
-
-    return dto.product.map((p) => ({
-      product_id: p.product_id,
-      variation_id: p.variation_id ?? null,
-      qty: p.qty,
-    }));
-  }
-
-  // ─── Process Order Items: Stock decrement, pricing, history, cart removal ───
-  private async processOrderItems(
-    items: Array<{ product_id: string; variation_id: number | null; qty: number }>,
-    order: Orders, userId: number | null, checkoutSource: CHECKOUT_SOURCE,
-    isDeliver: boolean, actor: any, manager: EntityManager, quote: any,
-  ): Promise<void> {
-    for (const item of items) {
-      const product = await manager.findOne(Product, {
-        where: { id: item.product_id },
-        relations: ['shop', 'shop.vendor', 'brand', 'category', 'sub_category', 'sub_sub_category', 'sub_sub_sub_category', 'product_type', 'combination', 'combination.attributeValues'],
-      });
-      const line = quote.lines.find(row => row.product_id === item.product_id && (row.variation_id || 0) === (item.variation_id || 0));
-      product.order_count = (product.order_count || 0) + item.qty;
-      if (product.catalog_product_id) {
-        await changeCatalogStock(manager, product, item.variation_id, -item.qty);
-        await manager.increment(Product, { id: product.id }, 'order_count', item.qty);
-      } else {
-        const reserved = await manager.createQueryBuilder().update(Product)
-          .set({current_stock: () => 'current_stock - :qty', order_count: () => 'order_count + :qty'})
-          .where('id = :id AND current_stock >= :qty', {id: product.id, qty: item.qty}).execute();
-        if (!reserved.affected) throw new ConflictException('Insufficient stock');
-
-      }
-      if (product.shop?.vendor?.id) await manager.increment(Vendor, { id: product.shop.vendor.id }, 'order_count', 1);
-      if (!product.catalog_product_id && item.variation_id) {
-        const reserved = await manager.createQueryBuilder().update(ProductAttributeCombination)
-          .set({stock: () => 'stock - :qty'}).where('id = :id AND productId = :product AND stock >= :qty',
-            {id: item.variation_id, product: product.id, qty: item.qty}).execute();
-        if (!reserved.affected) throw new ConflictException('Insufficient variant stock');
-      }
-      const history = await this.productHistoryService.cloneProductToHistory(product, manager);
-      const ordered = manager.create(OrderProduct, {
-        orders: order, product: history, qty: item.qty, hold_stock: item.qty,
-        wholesale_unit_charge: Number(roundMoney(new D(product.purchase_price || 0).mul(line.rate), quote.currency)),
-        purchase_price: Number(line.purchase_price), discount_amount: Number(line.discount_amount),
-        tax_amount: Number(line.tax_amount), shipping_cost: Number(line.shipping_cost),
-        processing_fee: Number(line.processing_fee), order_discount_amount: Number(line.order_discount_amount), is_shipping_multiply_qty: line.is_shipping_multiply_qty,
-        productAttributeCombination: item.variation_id ? history.combination.find(comb => comb.original_variation_id === item.variation_id) : null,
-      });
-      const savedLine = await manager.save(OrderProduct, ordered);
-      const cost = product.catalog_product_id ? await manager.findOneBy(CatalogCost,{catalogId:product.catalog_product_id}) : null;
-      const fx=cost&&quote.currency!=='LKR'?await manager.findOneBy(ExchangeRateSet,{id:1}):null;
-      const costRate=quote.currency==='LKR'?'1':fx?.rates?.[quote.currency]?rateFor('LKR',quote.currency,{...fx.rates,LKR:'1'}):null;
-      await event(manager,'LINE',{lineId:savedLine.id, catalogId:product.catalog_product_id, productId:product.id, variantId:item.variation_id, variant:product.combination.find(v=>v.id===item.variation_id)?.variation??null,
-        sku:product.sku, qty:item.qty, unitCost:cost&&costRate?Number(roundMoney(new D(cost.unitCost).mul(costRate),quote.currency)):null},order);
-      if (checkoutSource === CHECKOUT_SOURCE.CART && userId) {
-        const cartItems = await manager.find(CartProduct, { where: { product: { id: item.product_id }, cart: { user: { id: userId } } }, relations: ['productAttributeCombination'] });
-        const matching = cartItems.filter(row => (row.productAttributeCombination?.id || 0) === (item.variation_id || 0));
-        if (matching.length) await manager.remove(CartProduct, matching);
-      }
-    }
-  }
-
-  async quote(dto: CreateOrderDto, manager?: EntityManager) {
-    const quote = await this.pricingService.quote({ product: await this.resolveProductsToOrder(dto), shipping_method: dto.shipping_method }, manager);
-    const code = dto.offer_code?.trim().toUpperCase();
-    const offer = code ? await this.offerService.validateOfferCode({ code, items: dto.product } as any, Number(quote.subtotal), manager) : null;
-    const orderDiscount = roundMoney(D.min(offer?.discount_amount || 0, new D(quote.subtotal).minus(quote.discount)), quote.currency);
-    const allocations = allocateMoney(orderDiscount, quote.lines.map(line => new D(line.subtotal).minus(line.discount).toString()), quote.currency);
-    const lines = quote.lines.map((line, index) => ({ ...line, order_discount_amount: allocations[index] }));
-    const result = { ...quote, lines, offer_code: code || null, order_discount: orderDiscount, total: roundMoney(D.max(0, new D(quote.total).minus(orderDiscount)), quote.currency) };
-    return { ...result, quote_token: this.pricingService.token(result) };
-  }
-
-  // ─── Handle guest customer: find/create user if needed ─────────────────────
-  private normalizeEmail(email?: string | null): string | null {
-    const normalizedEmail = email?.trim().toLowerCase();
-    return normalizedEmail || null;
-  }
-
-  private async handleGuestCustomer(
-    guestUser: User,
-    createAccount?: boolean,
-  ): Promise<{ linkedUser: User | null; accountStatus: string }> {
-    const shouldCreateAccount =
-      createAccount === true || String(createAccount).toLowerCase() === 'true';
-
-    if (!shouldCreateAccount) {
-      return { linkedUser: guestUser, accountStatus: ACCOUNT_STATUS.NONE };
-    }
-
-    const accountEmail = this.normalizeEmail(guestUser.email);
-    const accountName = guestUser.name || 'Customer';
-    const accountPhone = guestUser.phone || '';
-
-    if (!accountEmail) {
-      throw new BadRequestException('Customer email is required to create an account');
-    }
-
-    if (guestUser.user_type !== USER_TYPE.GUEST) {
-      return { linkedUser: guestUser, accountStatus: ACCOUNT_STATUS.ACTIVE };
-    }
-
-    const tempPassword = crypto.randomBytes(12).toString('hex');
-    const hashedPassword = await bcrypt.hash(tempPassword, 10);
-    const nameParts = accountName.trim().split(' ').filter(Boolean);
-    const firstName = nameParts[0] ?? accountName;
-    const lastName = nameParts.slice(1).join(' ') || firstName;
-
-    guestUser.user_type = USER_TYPE.NON_CORPORATE;
-    guestUser.f_name = firstName;
-    guestUser.l_name = lastName;
-    guestUser.password = hashedPassword;
-    guestUser.status = STATUS.ACTIVE;
-    guestUser.is_active = true;
-    const savedUser = await this.userRepository.save(guestUser);
-
-    try {
-      await this.mailService.sendSystemEmail(
-        { email: accountEmail, name: accountName },
-        'Activate Your Account',
-        `Hi ${accountName},\n\nYour order was placed successfully. Click the link below to activate your account.\n\nPlease contact support to set your password.\n\nThank you!`,
-      );
-    } catch (err) {
-      this.logger.error('Account activation email failed', err);
-    }
-
-    return { linkedUser: savedUser, accountStatus: ACCOUNT_STATUS.ACTIVE };
-  }
-
-  // ─── Post-order confirmation and COD payment ───────────────
-  private async notifyOrderPlaced(
-    finalOrder: Orders,
-    dto: CreateOrderDto,
-  ): Promise<void> {
-    // 2. Customer Confirmation Email (for CASH orders)
-    if (dto.billing?.email && dto.payment_method === PAYMENT_METHOD.CASH) {
-      const freshForEmail = await this.ordersRepository.findOne({
-        where: { id: finalOrder.id },
-        relations: [
-          'orderProducts', 'orderProducts.product',
-          'orderProducts.productAttributeCombination',
-          'shippingAddress', 'billingAddress', 'user',
-        ],
-      });
-      if (freshForEmail) {
-        try {
-          await this.mailService.sendSystemEmail(
-            {
-              email: dto.billing.email,
-              name: dto.billing.contact_name ?? dto.shipping?.contact_name ?? 'Customer',
-            },
-            "Order Confirmation – We've Received Your Order",
-            this.buildCustomerOrderEmail(freshForEmail),
-          );
-        } catch (err) {
-          this.logger.error('Customer confirmation email failed', err);
-        }
-      }
-    }
-
-    // 3. Vendor Notification Emails (for CASH orders)
-    if (dto.payment_method === PAYMENT_METHOD.CASH) {
-      const freshOrder = await this.ordersRepository.findOne({
-        where: { id: finalOrder.id },
-        relations: [
-          'orderProducts', 'orderProducts.product',
-          'orderProducts.product.shop', 'orderProducts.product.shop.vendor',
-        ],
-      });
-      if (freshOrder) {
-        const notified = new Set<number>();
-        for (const op of freshOrder.orderProducts ?? []) {
-          const vendor = op.product?.shop?.vendor;
-          if (vendor?.id && vendor.email && !notified.has(vendor.id)) {
-            notified.add(vendor.id);
-            try {
-              await this.sendOrderConfirmationEmailsToVendors(freshOrder);
-            } catch (err) {
-              this.logger.error('Vendor email send failed', err);
-            }
-          }
-        }
-      }
-    }
-
-  }
-
   // ─── GET /orders/:orderNumber/confirmation ──────────────────────────────────
   async getOrderConfirmation(orderNumber: string, confirmationToken: string) {
     const order = await this.ordersRepository.findOne({
       where: { order_id: orderNumber },
       relations: [
-        'orderProducts', 'orderProducts.product',
+        'orderProducts',
+        'orderProducts.product',
         'orderProducts.productAttributeCombination',
-        'shippingAddress', 'billingAddress', 'user',
+        'shippingAddress',
+        'billingAddress',
+        'user',
       ],
     });
 
     if (!order) throw new NotFoundException('Order not found');
-    if (!order.confirmation_token || order.confirmation_token !== confirmationToken) {
+    if (
+      !order.confirmation_token ||
+      order.confirmation_token !== confirmationToken
+    ) {
       throw new UnauthorizedException('Invalid confirmation token');
     }
 
@@ -544,9 +412,11 @@ export class OrdersService {
       payment_status: order.payment_status,
       payment_method: payment?.payment_method ?? PAYMENT_METHOD.CASH,
       checkout_type: order.checkout_type,
-      customer_name: order.user?.name || order.shippingAddress?.contact_name || 'Customer',
+      customer_name:
+        order.user?.name || order.shippingAddress?.contact_name || 'Customer',
       customer_email: order.user?.email || order.billingAddress?.email || null,
-      customer_phone: order.user?.phone || order.shippingAddress?.contact_phone || null,
+      customer_phone:
+        order.user?.phone || order.shippingAddress?.contact_phone || null,
       total: order.total,
       shipping_method: order.shipping_method,
       shippingAddress: order.shippingAddress,
@@ -563,59 +433,6 @@ export class OrdersService {
       })),
       created_at: order.created_datetime,
     };
-  }
-
-  findAll() {
-    return `This action returns all orders`;
-  }
-
-  findOne(id: number) {
-    return `This action returns a #${id} order`;
-  }
-
-  update(id: number, updateOrderDto: UpdateOrderDto) {
-    return `This action updates a #${id} order`;
-  }
-
-  remove(id: number) {
-    return `This action removes a #${id} order`;
-  }
-
-  private formatOrderUser(order: Orders): any {
-    if (!order) return order;
-
-    if (order.user) {
-      const isGuest = order.user.user_type === USER_TYPE.GUEST || (order.checkout_type === CHECKOUT_TYPE.GUEST);
-      (order.user as any).is_guest = isGuest;
-      if (isGuest && !(order.user as any).guest_id) {
-        (order.user as any).guest_id = order.user.id;
-      }
-    } else if (order.shippingAddress || order.billingAddress) {
-      const guestName =
-        order.shippingAddress?.contact_name ||
-        order.billingAddress?.contact_name ||
-        '';
-      const guestPhone =
-        order.shippingAddress?.contact_phone ||
-        order.billingAddress?.contact_phone ||
-        '';
-      const guestEmail = order.billingAddress?.email || '';
-
-      order.user = {
-        id: null,
-        guest_id: null,
-        f_name: guestName,
-        l_name: null,
-        name: guestName,
-        phone: guestPhone,
-        email: guestEmail,
-        image: null,
-        status: 'ACTIVE',
-        is_guest: true,
-      } as any;
-    }
-
-    return order.user;
   }
 
   async view(createOrderDto: CreateOrderDto, ownerId?: number) {
@@ -637,7 +454,7 @@ export class OrdersService {
     let order = null;
     if (!isNaN(Number(orderIdRaw))) {
       const whereCondition: any = { id: Number(orderIdRaw) };
-      if (ownerId) whereCondition.user = {id: ownerId};
+      if (ownerId) whereCondition.user = { id: ownerId };
       if (vendorId) {
         whereCondition.orderProducts = {
           product: {
@@ -657,7 +474,7 @@ export class OrdersService {
 
     if (!order) {
       const whereCondition: any = { order_id: String(orderIdRaw) };
-      if (ownerId) whereCondition.user = {id: ownerId};
+      if (ownerId) whereCondition.user = { id: ownerId };
       if (vendorId) {
         whereCondition.orderProducts = {
           product: {
@@ -718,77 +535,126 @@ export class OrdersService {
   }
 
   async list(createOrderDto: CreateOrderDto) {
-    const {user_id,order_type,vendor_id,shop_id,date_from,date_to, guest_id, status, name, search_term, sub_admin_id, page, limit} = createOrderDto;
+    const {
+      user_id,
+      order_type,
+      vendor_id,
+      shop_id,
+      date_from,
+      date_to,
+      guest_id,
+      status,
+      name,
+      search_term,
+      sub_admin_id,
+      page,
+      limit,
+    } = createOrderDto;
     const effectiveUserId = Number(user_id || guest_id);
 
-    validateParams(createOrderDto,['page','limit'])
+    validateParams(createOrderDto, ['page', 'limit']);
     const query = this.ordersRepository.createQueryBuilder('order');
 
     // Add relations
-    query.leftJoinAndSelect('order.orderProducts', 'orderProducts')
-        .leftJoinAndSelect('orderProducts.product', 'products')
-        .leftJoin('products.shop', 'shop')
-        .leftJoin('shop.vendor', 'vendor')
-        .leftJoin('vendor.sub_admin', 'sub_admin')
-        .leftJoinAndSelect('orderProducts.productAttributeCombination', 'productAttributeCombination')
-        .leftJoinAndSelect('order.shippingAddress', 'shippingAddress')
-        .leftJoinAndSelect('order.billingAddress', 'billingAddress')
-        .leftJoinAndSelect('order.user', 'user');
+    query
+      .leftJoinAndSelect('order.orderProducts', 'orderProducts')
+      .leftJoinAndSelect('orderProducts.product', 'products')
+      .leftJoin('products.shop', 'shop')
+      .leftJoin('shop.vendor', 'vendor')
+      .leftJoin('vendor.sub_admin', 'sub_admin')
+      .leftJoinAndSelect(
+        'orderProducts.productAttributeCombination',
+        'productAttributeCombination',
+      )
+      .leftJoinAndSelect('order.shippingAddress', 'shippingAddress')
+      .leftJoinAndSelect('order.billingAddress', 'billingAddress')
+      .leftJoinAndSelect('order.user', 'user');
 
     // Filter by status
     if (status) {
-      query.andWhere('order.status = :status', {status});
+      query.andWhere('order.status = :status', { status });
     }
     if (shop_id) {
-      query.andWhere('shop.id = :shop_id', {shop_id});
+      query.andWhere('shop.id = :shop_id', { shop_id });
     }
-    if (order_type=='VENDOR') {
-      query.andWhere('vendor.id = :vendor_id', {vendor_id});
+    if (order_type == 'VENDOR') {
+      query.andWhere('vendor.id = :vendor_id', { vendor_id });
     }
-    if (order_type=='IN_HOUSE') {
+    if (order_type == 'IN_HOUSE') {
       query.andWhere('products.shop is null');
     }
 
     if (date_from && date_to) {
-
       const adjustedDateFrom = new Date(date_from);
       adjustedDateFrom.setHours(0, 0, 0, 0);
 
       const adjustedDateTo = new Date(date_to);
       adjustedDateTo.setHours(23, 59, 59, 999);
 
-      query.andWhere('order.created_datetime BETWEEN :adjustedDateFrom AND :adjustedDateTo', {
-        adjustedDateFrom,
-        adjustedDateTo
-      });
+      query.andWhere(
+        'order.created_datetime BETWEEN :adjustedDateFrom AND :adjustedDateTo',
+        {
+          adjustedDateFrom,
+          adjustedDateTo,
+        },
+      );
     } else if (date_from) {
       const adjustedDateFrom = new Date(date_from);
       adjustedDateFrom.setHours(0, 0, 0, 0);
-      query.andWhere('order.created_datetime >= :adjustedDateFrom', { adjustedDateFrom });
+      query.andWhere('order.created_datetime >= :adjustedDateFrom', {
+        adjustedDateFrom,
+      });
     } else if (date_to) {
       const adjustedDateTo = new Date(date_to);
       adjustedDateTo.setHours(23, 59, 59, 999);
-      query.andWhere('order.created_datetime <= :adjustedDateTo', { adjustedDateTo });
+      query.andWhere('order.created_datetime <= :adjustedDateTo', {
+        adjustedDateTo,
+      });
     }
 
     // Filter by customer_id
     if (effectiveUserId && !isNaN(effectiveUserId)) {
       query.andWhere('user.id = :effectiveUserId', { effectiveUserId });
     }
-    const searchTerm = search_term?.trim() || (createOrderDto as any).search?.trim() || name?.trim();
+    const searchTerm =
+      search_term?.trim() ||
+      (createOrderDto as any).search?.trim() ||
+      name?.trim();
     if (searchTerm) {
-      query.andWhere(new Brackets(qb => {
-        qb.where('order.order_id LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
-          .orWhere("REPLACE(order.tracking_id, '-', '') LIKE :tracking", { tracking: '%' + searchTerm.replace(/-/g,'').toUpperCase() + '%' })
-          .orWhere('user.name LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
-          .orWhere('user.phone LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
-          .orWhere('user.email LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
-          .orWhere('shippingAddress.contact_name LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
-          .orWhere('shippingAddress.contact_phone LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
-          .orWhere('billingAddress.contact_name LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
-          .orWhere('billingAddress.contact_phone LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
-          .orWhere('billingAddress.email LIKE :searchTerm', { searchTerm: `%${searchTerm}%` });
-      }));
+      query.andWhere(
+        new Brackets((qb) => {
+          qb.where('order.order_id LIKE :searchTerm', {
+            searchTerm: `%${searchTerm}%`,
+          })
+            .orWhere("REPLACE(order.tracking_id, '-', '') LIKE :tracking", {
+              tracking: '%' + searchTerm.replace(/-/g, '').toUpperCase() + '%',
+            })
+            .orWhere('user.name LIKE :searchTerm', {
+              searchTerm: `%${searchTerm}%`,
+            })
+            .orWhere('user.phone LIKE :searchTerm', {
+              searchTerm: `%${searchTerm}%`,
+            })
+            .orWhere('user.email LIKE :searchTerm', {
+              searchTerm: `%${searchTerm}%`,
+            })
+            .orWhere('shippingAddress.contact_name LIKE :searchTerm', {
+              searchTerm: `%${searchTerm}%`,
+            })
+            .orWhere('shippingAddress.contact_phone LIKE :searchTerm', {
+              searchTerm: `%${searchTerm}%`,
+            })
+            .orWhere('billingAddress.contact_name LIKE :searchTerm', {
+              searchTerm: `%${searchTerm}%`,
+            })
+            .orWhere('billingAddress.contact_phone LIKE :searchTerm', {
+              searchTerm: `%${searchTerm}%`,
+            })
+            .orWhere('billingAddress.email LIKE :searchTerm', {
+              searchTerm: `%${searchTerm}%`,
+            });
+        }),
+      );
     }
     if (sub_admin_id) {
       query.andWhere('sub_admin.id = :sub_admin_id', { sub_admin_id });
@@ -800,7 +666,7 @@ export class OrdersService {
     // Pagination
     const result = await paginate(query, page, limit);
     if (result && Array.isArray(result.data) && result.data.length > 0) {
-      const orderIds = result.data.map(o => o.id);
+      const orderIds = result.data.map((o) => o.id);
       const payments = await this.paymentRepository.find({
         where: {
           data_type: DATA_TYPE.ORDER_PAYMENT,
@@ -813,7 +679,8 @@ export class OrdersService {
       }
       result.data.forEach((order) => {
         const payment = paymentMap.get(order.id);
-        (order as any).payment_method = payment?.payment_method ?? PAYMENT_METHOD.CASH;
+        (order as any).payment_method =
+          payment?.payment_method ?? PAYMENT_METHOD.CASH;
         (order as any).payment_image = payment?.ref_image ?? null;
         (order as any).payment_slip = payment?.ref_image ?? null;
         this.formatOrderUser(order);
@@ -822,56 +689,84 @@ export class OrdersService {
     return result;
   }
 
+  // ─── Handle guest customer: find/create user if needed ─────────────────────
+  private normalizeEmail(email?: string | null): string | null {
+    const normalizedEmail = email?.trim().toLowerCase();
+    return normalizedEmail || null;
+  }
+
   async exportOrdersToExcel(createOrderDto: CreateOrderDto, res: any) {
-    const {user_id,order_type,vendor_id,shop_id,date_from,date_to, guest_id, status, name, search_term, sub_admin_id} = createOrderDto;
+    const {
+      user_id,
+      order_type,
+      vendor_id,
+      shop_id,
+      date_from,
+      date_to,
+      guest_id,
+      status,
+      name,
+      search_term,
+      sub_admin_id,
+    } = createOrderDto;
 
     const query = this.ordersRepository.createQueryBuilder('order');
 
     // Add relations
-    query.leftJoinAndSelect('order.orderProducts', 'orderProducts')
-        .leftJoinAndSelect('orderProducts.product', 'products')
-        .leftJoin('products.shop', 'shop')
-        .leftJoin('shop.vendor', 'vendor')
-        .leftJoin('vendor.sub_admin', 'sub_admin')
-        .leftJoinAndSelect('orderProducts.productAttributeCombination', 'productAttributeCombination')
-        .leftJoinAndSelect('order.shippingAddress', 'shippingAddress')
-        .leftJoinAndSelect('order.billingAddress', 'billingAddress')
-        .leftJoinAndSelect('order.user', 'user');
+    query
+      .leftJoinAndSelect('order.orderProducts', 'orderProducts')
+      .leftJoinAndSelect('orderProducts.product', 'products')
+      .leftJoin('products.shop', 'shop')
+      .leftJoin('shop.vendor', 'vendor')
+      .leftJoin('vendor.sub_admin', 'sub_admin')
+      .leftJoinAndSelect(
+        'orderProducts.productAttributeCombination',
+        'productAttributeCombination',
+      )
+      .leftJoinAndSelect('order.shippingAddress', 'shippingAddress')
+      .leftJoinAndSelect('order.billingAddress', 'billingAddress')
+      .leftJoinAndSelect('order.user', 'user');
 
     // Filter by status
     if (status) {
-      query.andWhere('order.status = :status', {status});
+      query.andWhere('order.status = :status', { status });
     }
     if (shop_id) {
-      query.andWhere('shop.id = :shop_id', {shop_id});
+      query.andWhere('shop.id = :shop_id', { shop_id });
     }
-    if (order_type=='VENDOR') {
-      query.andWhere('vendor.id = :vendor_id', {vendor_id});
+    if (order_type == 'VENDOR') {
+      query.andWhere('vendor.id = :vendor_id', { vendor_id });
     }
-    if (order_type=='IN_HOUSE') {
+    if (order_type == 'IN_HOUSE') {
       query.andWhere('products.shop is null');
     }
 
     if (date_from && date_to) {
-
       const adjustedDateFrom = new Date(date_from);
       adjustedDateFrom.setHours(0, 0, 0, 0);
 
       const adjustedDateTo = new Date(date_to);
       adjustedDateTo.setHours(23, 59, 59, 999);
 
-      query.andWhere('order.created_datetime BETWEEN :adjustedDateFrom AND :adjustedDateTo', {
-        adjustedDateFrom,
-        adjustedDateTo
-      });
+      query.andWhere(
+        'order.created_datetime BETWEEN :adjustedDateFrom AND :adjustedDateTo',
+        {
+          adjustedDateFrom,
+          adjustedDateTo,
+        },
+      );
     } else if (date_from) {
       const adjustedDateFrom = new Date(date_from);
       adjustedDateFrom.setHours(0, 0, 0, 0);
-      query.andWhere('order.created_datetime >= :adjustedDateFrom', { adjustedDateFrom });
+      query.andWhere('order.created_datetime >= :adjustedDateFrom', {
+        adjustedDateFrom,
+      });
     } else if (date_to) {
       const adjustedDateTo = new Date(date_to);
       adjustedDateTo.setHours(23, 59, 59, 999);
-      query.andWhere('order.created_datetime <= :adjustedDateTo', { adjustedDateTo });
+      query.andWhere('order.created_datetime <= :adjustedDateTo', {
+        adjustedDateTo,
+      });
     }
 
     // Filter by customer_id
@@ -879,20 +774,45 @@ export class OrdersService {
     if (effectiveUserId && !isNaN(effectiveUserId)) {
       query.andWhere('user.id = :effectiveUserId', { effectiveUserId });
     }
-    const searchTerm = search_term?.trim() || (createOrderDto as any).search?.trim() || name?.trim();
+    const searchTerm =
+      search_term?.trim() ||
+      (createOrderDto as any).search?.trim() ||
+      name?.trim();
     if (searchTerm) {
-      query.andWhere(new Brackets(qb => {
-        qb.where('order.order_id LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
-          .orWhere("REPLACE(order.tracking_id, '-', '') LIKE :tracking", { tracking: '%' + searchTerm.replace(/-/g,'').toUpperCase() + '%' })
-          .orWhere('user.name LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
-          .orWhere('user.phone LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
-          .orWhere('user.email LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
-          .orWhere('shippingAddress.contact_name LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
-          .orWhere('shippingAddress.contact_phone LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
-          .orWhere('billingAddress.contact_name LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
-          .orWhere('billingAddress.contact_phone LIKE :searchTerm', { searchTerm: `%${searchTerm}%` })
-          .orWhere('billingAddress.email LIKE :searchTerm', { searchTerm: `%${searchTerm}%` });
-      }));
+      query.andWhere(
+        new Brackets((qb) => {
+          qb.where('order.order_id LIKE :searchTerm', {
+            searchTerm: `%${searchTerm}%`,
+          })
+            .orWhere("REPLACE(order.tracking_id, '-', '') LIKE :tracking", {
+              tracking: '%' + searchTerm.replace(/-/g, '').toUpperCase() + '%',
+            })
+            .orWhere('user.name LIKE :searchTerm', {
+              searchTerm: `%${searchTerm}%`,
+            })
+            .orWhere('user.phone LIKE :searchTerm', {
+              searchTerm: `%${searchTerm}%`,
+            })
+            .orWhere('user.email LIKE :searchTerm', {
+              searchTerm: `%${searchTerm}%`,
+            })
+            .orWhere('shippingAddress.contact_name LIKE :searchTerm', {
+              searchTerm: `%${searchTerm}%`,
+            })
+            .orWhere('shippingAddress.contact_phone LIKE :searchTerm', {
+              searchTerm: `%${searchTerm}%`,
+            })
+            .orWhere('billingAddress.contact_name LIKE :searchTerm', {
+              searchTerm: `%${searchTerm}%`,
+            })
+            .orWhere('billingAddress.contact_phone LIKE :searchTerm', {
+              searchTerm: `%${searchTerm}%`,
+            })
+            .orWhere('billingAddress.email LIKE :searchTerm', {
+              searchTerm: `%${searchTerm}%`,
+            });
+        }),
+      );
     }
     if (sub_admin_id) {
       query.andWhere('sub_admin.id = :sub_admin_id', { sub_admin_id });
@@ -903,7 +823,7 @@ export class OrdersService {
     const orders = await query.getMany();
 
     if (orders.length > 0) {
-      const orderIds = orders.map(o => o.id);
+      const orderIds = orders.map((o) => o.id);
       const payments = await this.paymentRepository.find({
         where: {
           data_type: DATA_TYPE.ORDER_PAYMENT,
@@ -935,7 +855,9 @@ export class OrdersService {
       this.formatOrderUser(order);
       return {
         order_id: order.order_id,
-        created_datetime: order.created_datetime ? new Date(order.created_datetime).toLocaleDateString('en-GB') : '',
+        created_datetime: order.created_datetime
+          ? new Date(order.created_datetime).toLocaleDateString('en-GB')
+          : '',
         user_name: order.user?.name ?? '',
         user_phone: order.user?.phone ?? '',
         total: order.total ?? 0,
@@ -950,18 +872,20 @@ export class OrdersService {
   }
 
   async count(createOrderDto: CreateOrderDto): Promise<number> {
-    const { vendor_id, shop_id, user_id, guest_id, sub_admin_id } = createOrderDto;
+    const { vendor_id, shop_id, user_id, guest_id, sub_admin_id } =
+      createOrderDto;
 
     // Create a query builder
     const query = this.ordersRepository.createQueryBuilder('order');
 
     // Add necessary joins
-    query.leftJoin('order.orderProducts', 'orderProducts')
-         .leftJoin('orderProducts.product', 'products')
-         .leftJoin('products.shop', 'shop')
-         .leftJoin('shop.vendor', 'vendor')
-         .leftJoin('vendor.sub_admin', 'sub_admin')
-         .leftJoin('order.user', 'user');
+    query
+      .leftJoin('order.orderProducts', 'orderProducts')
+      .leftJoin('orderProducts.product', 'products')
+      .leftJoin('products.shop', 'shop')
+      .leftJoin('shop.vendor', 'vendor')
+      .leftJoin('vendor.sub_admin', 'sub_admin')
+      .leftJoin('order.user', 'user');
     query.select([
       `COUNT(DISTINCT CASE WHEN order.status = 'PENDING' THEN order.id END) AS pendingCount`,
       `COUNT(DISTINCT CASE WHEN order.status = 'PROCESSING' THEN order.id END) AS packagingCount`,
@@ -971,9 +895,8 @@ export class OrdersService {
       `COUNT(DISTINCT CASE WHEN order.status = 'CANCELED' THEN order.id END) AS canceledCount`,
       `COUNT(DISTINCT CASE WHEN order.status = 'DELIVERED' THEN order.id END) AS deliveredCount`,
       `COUNT(DISTINCT CASE WHEN order.status = 'DELIVERED' THEN order.id END) AS completedCount`,
-      `COUNT(DISTINCT order.id) AS totalOrderCount`
+      `COUNT(DISTINCT order.id) AS totalOrderCount`,
     ]);
-
 
     // Add filters
 
@@ -1009,121 +932,267 @@ export class OrdersService {
     }
 
     const timestamp = Date.now().toString(36).toUpperCase(); // Convert timestamp to base-36 and uppercase it
-     // Combine timestamp and random string
+    // Combine timestamp and random string
     return `${timestamp}-${randomString}`;
   }
 
-  groupId() {
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'; // Uppercase letters and numbers
-    let randomString = '';
+  findAll() {
+    return `This action returns all orders`;
+  }
 
-    // Generate a random string of 6 characters
-    for (let i = 0; i < 3; i++) {
-      const randomIndex = Math.floor(Math.random() * chars.length);
-      randomString += chars[randomIndex];
-    }
+  findOne(id: number) {
+    return `This action returns a #${id} order`;
+  }
 
-    const timestamp = Date.now().toString(36).toUpperCase(); // Convert timestamp to base-36 and uppercase it
-    // Combine timestamp and random string
-    return `${timestamp}${randomString}`;
+  update(id: number, updateOrderDto: UpdateOrderDto) {
+    return `This action updates a #${id} order`;
+  }
+
+  remove(id: number) {
+    return `This action removes a #${id} order`;
   }
 
   async fulfillmentVendors(user: any) {
     if (user.roleType !== 'admin') throw new ForbiddenException();
-    return this.ordersRepository.createQueryBuilder('o').innerJoin('o.shop','shop').innerJoin('shop.vendor','vendor')
-      .select('vendor.id','id').addSelect('MIN(shop.name)','name').groupBy('vendor.id').orderBy('name').getRawMany();
+    return this.ordersRepository
+      .createQueryBuilder('o')
+      .innerJoin('o.shop', 'shop')
+      .innerJoin('shop.vendor', 'vendor')
+      .select('vendor.id', 'id')
+      .addSelect('MIN(shop.name)', 'name')
+      .groupBy('vendor.id')
+      .orderBy('name')
+      .getRawMany();
   }
 
-  async updateDeliveryAmounts(id: number, amounts: Record<string, number>, user: any) {
+  async updateDeliveryAmounts(
+    id: number,
+    amounts: Record<string, number>,
+    user: any,
+  ) {
     if (user.roleType !== 'admin') throw new ForbiddenException();
-    const fields = ['collected','outbound_fee','return_fee','remitted','refunded','fee_offset'];
-    if (!amounts || !Object.keys(amounts).length || Object.entries(amounts).some(([k,v]) =>
-      !fields.includes(k) || typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v >= 1e13 || Number(v.toFixed(2)) !== v))
-      throw new BadRequestException('Provide nonnegative monetary amounts with up to two decimals');
-    return this.ordersRepository.manager.transaction(async manager => {
-      await manager.findOneOrFail(Orders,{where:{id},lock:{mode:'pessimistic_write'}});
-      const repo=manager.getRepository(OrderDelivery);
-      const result=await repo.update({order_id:id},amounts);
+    const fields = [
+      'collected',
+      'outbound_fee',
+      'return_fee',
+      'remitted',
+      'refunded',
+      'fee_offset',
+    ];
+    if (
+      !amounts ||
+      !Object.keys(amounts).length ||
+      Object.entries(amounts).some(
+        ([k, v]) =>
+          !fields.includes(k) ||
+          typeof v !== 'number' ||
+          !Number.isFinite(v) ||
+          v < 0 ||
+          v >= 1e13 ||
+          Number(v.toFixed(2)) !== v,
+      )
+    )
+      throw new BadRequestException(
+        'Provide nonnegative monetary amounts with up to two decimals',
+      );
+    return this.ordersRepository.manager.transaction(async (manager) => {
+      await manager.findOneOrFail(Orders, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      const repo = manager.getRepository(OrderDelivery);
+      const result = await repo.update({ order_id: id }, amounts);
       if (!result.affected) throw new NotFoundException('Delivery not found');
-      await recordPosition(manager,id,'Delivery amounts',user.id);
-      return repo.findOneBy({order_id:id});
+      await recordPosition(manager, id, 'Delivery amounts', user.id);
+      return repo.findOneBy({ order_id: id });
     });
   }
 
-  async fulfillmentQueue(user: any, vendorId?: number, page = 1, status?: string) {
+  async fulfillmentQueue(
+    user: any,
+    vendorId?: number,
+    page = 1,
+    status?: string,
+  ) {
     const admin = user.role === 'admin' && user.roleType === 'admin';
-    if (!admin && !(user.role === 'vendor' && user.roleType === 'vendor')) throw new ForbiddenException();
-    const query = this.ordersRepository.createQueryBuilder('o').leftJoinAndSelect('o.shop','shop')
-      .leftJoin('shop.vendor','vendor').addSelect('vendor.id')
-      .leftJoinAndSelect('o.shippingAddress','address')
-      .leftJoin('o.orderProducts','item').leftJoin('item.product','snapshot')
-      .leftJoin('item.productAttributeCombination','variant');
-    if (!admin || vendorId) query.where('vendor.id = :vendorId', {vendorId: admin ? vendorId : user.id});
-    if (status) query.andWhere('o.status = :status', {status});
-    query.select(['o.id','o.order_id','o.status','o.created_datetime','o.total','o.currency','o.tracking_id','o.waybill_number',
-      'o.status_history','shop.id','shop.name','address.id','address.contact_name','address.contact_phone','address.address','address.city','address.zip_code',
-      'item.id','item.qty','snapshot.id','snapshot.name','variant.id','variant.variation']);
-    const [orders,total] = await query.orderBy('o.id','DESC').skip((page-1)*25).take(25).getManyAndCount();
-    return {orders,total};
+    if (!admin && !(user.role === 'vendor' && user.roleType === 'vendor'))
+      throw new ForbiddenException();
+    const query = this.ordersRepository
+      .createQueryBuilder('o')
+      .leftJoinAndSelect('o.shop', 'shop')
+      .leftJoin('shop.vendor', 'vendor')
+      .addSelect('vendor.id')
+      .leftJoinAndSelect('o.shippingAddress', 'address')
+      .leftJoin('o.orderProducts', 'item')
+      .leftJoin('item.product', 'snapshot')
+      .leftJoin('item.productAttributeCombination', 'variant');
+    if (!admin || vendorId)
+      query.where('vendor.id = :vendorId', {
+        vendorId: admin ? vendorId : user.id,
+      });
+    if (status) query.andWhere('o.status = :status', { status });
+    query.select([
+      'o.id',
+      'o.order_id',
+      'o.status',
+      'o.created_datetime',
+      'o.total',
+      'o.currency',
+      'o.tracking_id',
+      'o.waybill_number',
+      'o.status_history',
+      'shop.id',
+      'shop.name',
+      'address.id',
+      'address.contact_name',
+      'address.contact_phone',
+      'address.address',
+      'address.city',
+      'address.zip_code',
+      'item.id',
+      'item.qty',
+      'snapshot.id',
+      'snapshot.name',
+      'variant.id',
+      'variant.variation',
+    ]);
+    const [orders, total] = await query
+      .orderBy('o.id', 'DESC')
+      .skip((page - 1) * 25)
+      .take(25)
+      .getManyAndCount();
+    return { orders, total };
   }
 
   async statusUpdate(id: number, status: string, user: any, note?: string) {
-    if (!Number.isSafeInteger(id) || id < 1) throw new BadRequestException('Invalid order ID');
-    return this.ordersRepository.manager.transaction(async manager => {
-      const order = await manager.findOne(Orders, {where: {id}, lock: {mode: 'pessimistic_write'}});
+    if (!Number.isSafeInteger(id) || id < 1)
+      throw new BadRequestException('Invalid order ID');
+    return this.ordersRepository.manager.transaction(async (manager) => {
+      const order = await manager.findOne(Orders, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
       if (!order) throw new NotFoundException('Order not found');
-      const details = await manager.findOneOrFail(Orders, {where: {id}, relations: ['shop','shop.vendor','orderProducts','orderProducts.product','orderProducts.productAttributeCombination']});
-      const ownShop = user.role === 'vendor' && user.roleType === 'vendor' && Number(user.id) === details.shop?.vendor?.id;
+      const details = await manager.findOneOrFail(Orders, {
+        where: { id },
+        relations: [
+          'shop',
+          'shop.vendor',
+          'orderProducts',
+          'orderProducts.product',
+          'orderProducts.productAttributeCombination',
+        ],
+      });
+      const ownShop =
+        user.role === 'vendor' &&
+        user.roleType === 'vendor' &&
+        Number(user.id) === details.shop?.vendor?.id;
       const admin = user.role === 'admin' && user.roleType === 'admin';
-      if (!(status === 'CONFIRMED' ? ownShop : status === 'CANCELED' ? ownShop || admin : admin))
+      if (
+        !(status === 'CONFIRMED'
+          ? ownShop
+          : status === 'CANCELED'
+            ? ownShop || admin
+            : admin)
+      )
         throw new ForbiddenException();
       if (order.status === status) return order;
       const transitions = {
-        PENDING: ['CONFIRMED', 'CANCELED'], CONFIRMED: ['PROCESSING', 'CANCELED'],
-        PROCESSING: ['DISPATCHED'], DISPATCHED: ['DELIVERED','FAILED_TO_DELIVER'],
-        DELIVERED: ['RETURNED'], FAILED_TO_DELIVER: ['RETURNED'],
+        PENDING: ['CONFIRMED', 'CANCELED'],
+        CONFIRMED: ['PROCESSING', 'CANCELED'],
+        PROCESSING: ['DISPATCHED'],
+        DISPATCHED: ['DELIVERED', 'FAILED_TO_DELIVER'],
+        DELIVERED: ['RETURNED'],
+        FAILED_TO_DELIVER: ['RETURNED'],
       };
-      if (!transitions[order.status]?.includes(status)) throw new ConflictException('Invalid order transition');
-      if (status === 'CANCELED' && (typeof note !== 'string' || !note.trim() || note.length > 2000)) throw new BadRequestException('Cancellation note required');
-      if(note!=null&&(typeof note!=='string'||note.length>2000))throw new BadRequestException('Invalid status note');
+      if (!transitions[order.status]?.includes(status))
+        throw new ConflictException('Invalid order transition');
+      if (
+        status === 'CANCELED' &&
+        (typeof note !== 'string' || !note.trim() || note.length > 2000)
+      )
+        throw new BadRequestException('Cancellation note required');
+      if (note != null && (typeof note !== 'string' || note.length > 2000))
+        throw new BadRequestException('Invalid status note');
       for (const line of details.orderProducts) {
         if (status === 'CANCELED' && line.hold_stock) {
-          const listing = await manager.findOneOrFail(Product, {where: {id: line.product.original_product_id}, relations: ['combination']});
-          const variant = line.productAttributeCombination?.original_variation_id;
-          if (listing.catalog_product_id) await changeCatalogStock(manager, listing, variant, line.hold_stock);
+          const listing = await manager.findOneOrFail(Product, {
+            where: { id: line.product.original_product_id },
+            relations: ['combination'],
+          });
+          const variant =
+            line.productAttributeCombination?.original_variation_id;
+          if (listing.catalog_product_id)
+            await changeCatalogStock(
+              manager,
+              listing,
+              variant,
+              line.hold_stock,
+            );
           else {
-            await manager.increment(Product, {id: listing.id}, 'current_stock', line.hold_stock);
-            if (variant) await manager.increment(ProductAttributeCombination, {id: variant}, 'stock', line.hold_stock);
+            await manager.increment(
+              Product,
+              { id: listing.id },
+              'current_stock',
+              line.hold_stock,
+            );
+            if (variant)
+              await manager.increment(
+                ProductAttributeCombination,
+                { id: variant },
+                'stock',
+                line.hold_stock,
+              );
           }
         }
-        if (status === 'CANCELED' || status === 'PROCESSING') line.hold_stock = 0;
+        if (status === 'CANCELED' || status === 'PROCESSING')
+          line.hold_stock = 0;
         line.status = status;
         await manager.save(line);
       }
       if (status === 'PROCESSING') {
-        order.waybill_number = `WB-${new Date().getUTCFullYear()}-${String(id).padStart(8,'0')}`;
-        order.tracking_id = 'TRK-' + crypto.randomBytes(6).toString('hex').toUpperCase().match(/.{4}/g).join('-');
-        await manager.insert(OrderDelivery, {order_id: order.id, cod_due: order.total});
+        order.waybill_number = `WB-${new Date().getUTCFullYear()}-${String(id).padStart(8, '0')}`;
+        order.tracking_id =
+          'TRK-' +
+          crypto
+            .randomBytes(6)
+            .toString('hex')
+            .toUpperCase()
+            .match(/.{4}/g)
+            .join('-');
+        await manager.insert(OrderDelivery, {
+          order_id: order.id,
+          cod_due: order.total,
+        });
       }
       order.status = status;
       order.status_history = [
         ...(order.status_history ?? []),
-        { status, at: new Date().toISOString(), ...(note?.trim() ? { note: note.trim() } : {}) },
+        {
+          status,
+          at: new Date().toISOString(),
+          ...(note?.trim() ? { note: note.trim() } : {}),
+        },
       ];
       await manager.save(order);
-      await recordPosition(manager,order.id,status,user.id);
+      await recordPosition(manager, order.id, status, user.id);
       return order;
     });
   }
 
-  async paymentStatusUpdate(id: number,vendor_id:number, status: string, user: any) {
-
-    const order :Orders= await this.ordersRepository.findOne({
-      where: {id: id},
+  async paymentStatusUpdate(
+    id: number,
+    vendor_id: number,
+    status: string,
+    user: any,
+  ) {
+    const order: Orders = await this.ordersRepository.findOne({
+      where: { id: id },
     });
     if (!order) throw new NotFoundException('Order not found');
-    if (!Object.values(PAYMENT_STATUS).includes(status as PAYMENT_STATUS)) throw new BadRequestException('Invalid payment status');
-    await this.ordersRepository.update(id, {payment_status: status});
+    if (!Object.values(PAYMENT_STATUS).includes(status as PAYMENT_STATUS))
+      throw new BadRequestException('Invalid payment status');
+    await this.ordersRepository.update(id, { payment_status: status });
 
     let createOrderDto = new CreateOrderDto();
     createOrderDto.vendor_id = vendor_id;
@@ -1131,17 +1200,18 @@ export class OrdersService {
     return this.view(createOrderDto);
   }
 
-  public buildCustomerOrderEmail(
-    order: Orders,
-  ): string {
+  public buildCustomerOrderEmail(order: Orders): string {
     const currency = order.currency || 'LKR';
     const customerName = order.user?.f_name ?? order.user?.name ?? 'Customer';
     const orderId = order.order_id;
-    const orderDate = new Date(order.created_datetime).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    });
+    const orderDate = new Date(order.created_datetime).toLocaleDateString(
+      'en-US',
+      {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+      },
+    );
 
     // Calculate totals from order products
     let subtotal = 0;
@@ -1153,34 +1223,39 @@ export class OrdersService {
     // Build product rows
     let productRows = '';
     if (order.orderProducts && order.orderProducts.length > 0) {
-      productRows = order.orderProducts.map((op) => {
-        const productName = op.product?.name || 'Product';
-        const productImage = op.product?.thumbnail || '';
-        const variation = op.productAttributeCombination?.variation || '';
-        const quantity = op.qty;
-        const price = op.purchase_price;
-        
-        // Calculate line totals
-        const lineTax = (op.tax_amount || 0) * quantity;
-        const lineDiscount = (op.discount_amount || 0) * quantity + (op.order_discount_amount || 0);
-        const lineShipping = op.is_shipping_multiply_qty === true 
-          ? (op.shipping_cost || 0) * quantity 
-          : (op.shipping_cost || 0);
-        
-        subtotal += price * quantity;
-        totalTax += lineTax;
-        totalDiscount += lineDiscount;
-        totalShipping += lineShipping;
-        totalProcessing += Number(op.processing_fee || 0);
+      productRows = order.orderProducts
+        .map((op) => {
+          const productName = op.product?.name || 'Product';
+          const productImage = op.product?.thumbnail || '';
+          const variation = op.productAttributeCombination?.variation || '';
+          const quantity = op.qty;
+          const price = op.purchase_price;
 
-        const itemTotal = (price * quantity) + lineTax - lineDiscount;
+          // Calculate line totals
+          const lineTax = (op.tax_amount || 0) * quantity;
+          const lineDiscount =
+            (op.discount_amount || 0) * quantity +
+            (op.order_discount_amount || 0);
+          const lineShipping =
+            op.is_shipping_multiply_qty === true
+              ? (op.shipping_cost || 0) * quantity
+              : op.shipping_cost || 0;
 
-        return `
+          subtotal += price * quantity;
+          totalTax += lineTax;
+          totalDiscount += lineDiscount;
+          totalShipping += lineShipping;
+          totalProcessing += Number(op.processing_fee || 0);
+
+          const itemTotal = price * quantity + lineTax - lineDiscount;
+
+          return `
         • ${productName}${variation ? ` (${variation})` : ''}
           Quantity: ${quantity} × ${currency} ${price.toFixed(2)}
           Subtotal: ${currency} ${itemTotal.toFixed(2)}
         `;
-      }).join('\n');
+        })
+        .join('\n');
     }
 
     // Shipping address
@@ -1194,9 +1269,9 @@ export class OrdersService {
         ${addr.city || ''}, ${addr.zip_code || ''}
         ${addr.country || ''}
         Phone: ${addr.contact_phone || ''}`;
-            }
+    }
 
-            const emailBody = `Dear ${customerName},
+    const emailBody = `Dear ${customerName},
 
         Thank you for placing your order with shop.bizbuddy.lk!
 
@@ -1236,22 +1311,39 @@ export class OrdersService {
     return emailBody;
   }
 
-   /**
+  groupId() {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'; // Uppercase letters and numbers
+    let randomString = '';
+
+    // Generate a random string of 6 characters
+    for (let i = 0; i < 3; i++) {
+      const randomIndex = Math.floor(Math.random() * chars.length);
+      randomString += chars[randomIndex];
+    }
+
+    const timestamp = Date.now().toString(36).toUpperCase(); // Convert timestamp to base-36 and uppercase it
+    // Combine timestamp and random string
+    return `${timestamp}${randomString}`;
+  }
+
+  /**
    * Send order confirmation emails to all vendors involved in the order
    */
-  public async sendOrderConfirmationEmailsToVendors(order: Orders): Promise<void> {
+  public async sendOrderConfirmationEmailsToVendors(
+    order: Orders,
+  ): Promise<void> {
     if (!order.orderProducts || order.orderProducts.length === 0) return;
 
     const notified = new Set<number>();
-    
+
     for (const op of order.orderProducts) {
       const vendor = op.product?.shop?.vendor;
       if (vendor?.id && vendor.email && !notified.has(vendor.id)) {
         notified.add(vendor.id);
 
         const vendorProducts = order.orderProducts
-          .filter(p => p.product?.shop?.vendor?.id === vendor.id)
-          .map(p => `${p.product?.name || 'Product'} (Qty: ${p.qty})`)
+          .filter((p) => p.product?.shop?.vendor?.id === vendor.id)
+          .map((p) => `${p.product?.name || 'Product'} (Qty: ${p.qty})`)
           .join('\n           ');
 
         const emailBody = `Dear ${vendor.shop?.name ?? 'Vendor'},
@@ -1261,11 +1353,14 @@ export class OrdersService {
           ORDER DETAILS
           ═══════════════════════════════════════════════
           Order ID: ${order.order_id}
-          Order Date: ${new Date(order.created_datetime).toLocaleDateString('en-US', {
-                    year: 'numeric',
-                    month: 'long',
-                    day: 'numeric',
-                  })}
+          Order Date: ${new Date(order.created_datetime).toLocaleDateString(
+            'en-US',
+            {
+              year: 'numeric',
+              month: 'long',
+              day: 'numeric',
+            },
+          )}
           Payment Status: ${order.payment_status}
 
           YOUR PRODUCTS IN THIS ORDER
@@ -1291,4 +1386,389 @@ export class OrdersService {
     }
   }
 
+  private validateCheckoutAddresses(
+    dto: CreateOrderDto,
+    isDeliver: boolean,
+  ): void {
+    const requiredAddressFields = [
+      'email',
+      'contact_name',
+      'contact_phone',
+      'address_type',
+      'country',
+      'city',
+      'zip_code',
+      'address',
+    ];
+
+    validateParams(dto, ['billing']);
+    validateParams(dto.billing, requiredAddressFields, 'billing');
+
+    if (isDeliver) {
+      validateParams(dto, ['shipping']);
+      validateParams(
+        dto.shipping,
+        [...requiredAddressFields, 'district_id', 'city_id'],
+        'shipping',
+      );
+      if (
+        districtByCity[Number(dto.shipping.city_id)] !==
+          Number(dto.shipping.district_id) ||
+        !districtByCity[Number(dto.shipping.city_id)]
+      ) {
+        throw new BadRequestException(
+          'Select a city within the delivery district',
+        );
+      }
+    }
+  }
+
+  private async resolveProductsToOrder(
+    dto: CreateOrderDto,
+  ): Promise<
+    Array<{ product_id: string; variation_id: number | null; qty: number }>
+  > {
+    if (!dto.product || dto.product.length === 0) {
+      throw new BadRequestException('product[] is required for checkout');
+    }
+
+    for (const item of dto.product) {
+      validateParams(item, ['qty', 'product_id']);
+    }
+
+    return dto.product.map((p) => ({
+      product_id: p.product_id,
+      variation_id: p.variation_id ?? null,
+      qty: p.qty,
+    }));
+  }
+
+  // ─── Process Order Items: Stock decrement, pricing, history, cart removal ───
+  private async processOrderItems(
+    items: Array<{
+      product_id: string;
+      variation_id: number | null;
+      qty: number;
+    }>,
+    order: Orders,
+    userId: number | null,
+    checkoutSource: CHECKOUT_SOURCE,
+    isDeliver: boolean,
+    actor: any,
+    manager: EntityManager,
+    quote: any,
+  ): Promise<void> {
+    for (const item of items) {
+      const product = await manager.findOne(Product, {
+        where: { id: item.product_id },
+        relations: [
+          'shop',
+          'shop.vendor',
+          'brand',
+          'category',
+          'sub_category',
+          'sub_sub_category',
+          'sub_sub_sub_category',
+          'combination',
+          'combination.attributeValues',
+        ],
+      });
+      const line = quote.lines.find(
+        (row) =>
+          row.product_id === item.product_id &&
+          (row.variation_id || 0) === (item.variation_id || 0),
+      );
+      product.order_count = (product.order_count || 0) + item.qty;
+      if (product.catalog_product_id) {
+        await changeCatalogStock(
+          manager,
+          product,
+          item.variation_id,
+          -item.qty,
+        );
+        await manager.increment(
+          Product,
+          { id: product.id },
+          'order_count',
+          item.qty,
+        );
+      } else {
+        const reserved = await manager
+          .createQueryBuilder()
+          .update(Product)
+          .set({
+            current_stock: () => 'current_stock - :qty',
+            order_count: () => 'order_count + :qty',
+          })
+          .where('id = :id AND current_stock >= :qty', {
+            id: product.id,
+            qty: item.qty,
+          })
+          .execute();
+        if (!reserved.affected)
+          throw new ConflictException('Insufficient stock');
+      }
+      if (product.shop?.vendor?.id)
+        await manager.increment(
+          Vendor,
+          { id: product.shop.vendor.id },
+          'order_count',
+          1,
+        );
+      if (!product.catalog_product_id && item.variation_id) {
+        const reserved = await manager
+          .createQueryBuilder()
+          .update(ProductAttributeCombination)
+          .set({ stock: () => 'stock - :qty' })
+          .where('id = :id AND productId = :product AND stock >= :qty', {
+            id: item.variation_id,
+            product: product.id,
+            qty: item.qty,
+          })
+          .execute();
+        if (!reserved.affected)
+          throw new ConflictException('Insufficient variant stock');
+      }
+      const history = await this.productHistoryService.cloneProductToHistory(
+        product,
+        manager,
+      );
+      const ordered = manager.create(OrderProduct, {
+        orders: order,
+        product: history,
+        qty: item.qty,
+        hold_stock: item.qty,
+        wholesale_unit_charge: Number(
+          roundMoney(
+            new D(product.purchase_price || 0).mul(line.rate),
+            quote.currency,
+          ),
+        ),
+        purchase_price: Number(line.purchase_price),
+        discount_amount: Number(line.discount_amount),
+        tax_amount: Number(line.tax_amount),
+        shipping_cost: Number(line.shipping_cost),
+        processing_fee: Number(line.processing_fee),
+        order_discount_amount: Number(line.order_discount_amount),
+        is_shipping_multiply_qty: line.is_shipping_multiply_qty,
+        productAttributeCombination: item.variation_id
+          ? history.combination.find(
+              (comb) => comb.original_variation_id === item.variation_id,
+            )
+          : null,
+      });
+      const savedLine = await manager.save(OrderProduct, ordered);
+      const cost = product.catalog_product_id
+        ? await manager.findOneBy(CatalogCost, {
+            catalogId: product.catalog_product_id,
+          })
+        : null;
+      const fx =
+        cost && quote.currency !== 'LKR'
+          ? await manager.findOneBy(ExchangeRateSet, { id: 1 })
+          : null;
+      const costRate =
+        quote.currency === 'LKR'
+          ? '1'
+          : fx?.rates?.[quote.currency]
+            ? rateFor('LKR', quote.currency, { ...fx.rates, LKR: '1' })
+            : null;
+      await event(
+        manager,
+        'LINE',
+        {
+          lineId: savedLine.id,
+          catalogId: product.catalog_product_id,
+          productId: product.id,
+          variantId: item.variation_id,
+          variant:
+            product.combination.find((v) => v.id === item.variation_id)
+              ?.variation ?? null,
+          sku: product.sku,
+          qty: item.qty,
+          unitCost:
+            cost && costRate
+              ? Number(
+                  roundMoney(
+                    new D(cost.unitCost).mul(costRate),
+                    quote.currency,
+                  ),
+                )
+              : null,
+        },
+        order,
+      );
+      if (checkoutSource === CHECKOUT_SOURCE.CART && userId) {
+        const cartItems = await manager.find(CartProduct, {
+          where: {
+            product: { id: item.product_id },
+            cart: { user: { id: userId } },
+          },
+          relations: ['productAttributeCombination'],
+        });
+        const matching = cartItems.filter(
+          (row) =>
+            (row.productAttributeCombination?.id || 0) ===
+            (item.variation_id || 0),
+        );
+        if (matching.length) await manager.remove(CartProduct, matching);
+      }
+    }
+  }
+
+  private async handleGuestCustomer(
+    guestUser: User,
+    createAccount?: boolean,
+  ): Promise<{ linkedUser: User | null; accountStatus: string }> {
+    const shouldCreateAccount =
+      createAccount === true || String(createAccount).toLowerCase() === 'true';
+
+    if (!shouldCreateAccount) {
+      return { linkedUser: guestUser, accountStatus: ACCOUNT_STATUS.NONE };
+    }
+
+    const accountEmail = this.normalizeEmail(guestUser.email);
+    const accountName = guestUser.name || 'Customer';
+    const accountPhone = guestUser.phone || '';
+
+    if (!accountEmail) {
+      throw new BadRequestException(
+        'Customer email is required to create an account',
+      );
+    }
+
+    if (guestUser.user_type !== USER_TYPE.GUEST) {
+      return { linkedUser: guestUser, accountStatus: ACCOUNT_STATUS.ACTIVE };
+    }
+
+    const tempPassword = crypto.randomBytes(12).toString('hex');
+    const hashedPassword = await bcrypt.hash(tempPassword, 10);
+    const nameParts = accountName.trim().split(' ').filter(Boolean);
+    const firstName = nameParts[0] ?? accountName;
+    const lastName = nameParts.slice(1).join(' ') || firstName;
+
+    guestUser.user_type = USER_TYPE.NON_CORPORATE;
+    guestUser.f_name = firstName;
+    guestUser.l_name = lastName;
+    guestUser.password = hashedPassword;
+    guestUser.status = STATUS.ACTIVE;
+    guestUser.is_active = true;
+    const savedUser = await this.userRepository.save(guestUser);
+
+    try {
+      await this.mailService.sendSystemEmail(
+        { email: accountEmail, name: accountName },
+        'Activate Your Account',
+        `Hi ${accountName},\n\nYour order was placed successfully. Click the link below to activate your account.\n\nPlease contact support to set your password.\n\nThank you!`,
+      );
+    } catch (err) {
+      this.logger.error('Account activation email failed', err);
+    }
+
+    return { linkedUser: savedUser, accountStatus: ACCOUNT_STATUS.ACTIVE };
+  }
+
+  // ─── Post-order confirmation and COD payment ───────────────
+  private async notifyOrderPlaced(
+    finalOrder: Orders,
+    dto: CreateOrderDto,
+  ): Promise<void> {
+    // 2. Customer Confirmation Email (for CASH orders)
+    if (dto.billing?.email && dto.payment_method === PAYMENT_METHOD.CASH) {
+      const freshForEmail = await this.ordersRepository.findOne({
+        where: { id: finalOrder.id },
+        relations: [
+          'orderProducts',
+          'orderProducts.product',
+          'orderProducts.productAttributeCombination',
+          'shippingAddress',
+          'billingAddress',
+          'user',
+        ],
+      });
+      if (freshForEmail) {
+        try {
+          await this.mailService.sendSystemEmail(
+            {
+              email: dto.billing.email,
+              name:
+                dto.billing.contact_name ??
+                dto.shipping?.contact_name ??
+                'Customer',
+            },
+            "Order Confirmation – We've Received Your Order",
+            this.buildCustomerOrderEmail(freshForEmail),
+          );
+        } catch (err) {
+          this.logger.error('Customer confirmation email failed', err);
+        }
+      }
+    }
+
+    // 3. Vendor Notification Emails (for CASH orders)
+    if (dto.payment_method === PAYMENT_METHOD.CASH) {
+      const freshOrder = await this.ordersRepository.findOne({
+        where: { id: finalOrder.id },
+        relations: [
+          'orderProducts',
+          'orderProducts.product',
+          'orderProducts.product.shop',
+          'orderProducts.product.shop.vendor',
+        ],
+      });
+      if (freshOrder) {
+        const notified = new Set<number>();
+        for (const op of freshOrder.orderProducts ?? []) {
+          const vendor = op.product?.shop?.vendor;
+          if (vendor?.id && vendor.email && !notified.has(vendor.id)) {
+            notified.add(vendor.id);
+            try {
+              await this.sendOrderConfirmationEmailsToVendors(freshOrder);
+            } catch (err) {
+              this.logger.error('Vendor email send failed', err);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private formatOrderUser(order: Orders): any {
+    if (!order) return order;
+
+    if (order.user) {
+      const isGuest =
+        order.user.user_type === USER_TYPE.GUEST ||
+        order.checkout_type === CHECKOUT_TYPE.GUEST;
+      (order.user as any).is_guest = isGuest;
+      if (isGuest && !(order.user as any).guest_id) {
+        (order.user as any).guest_id = order.user.id;
+      }
+    } else if (order.shippingAddress || order.billingAddress) {
+      const guestName =
+        order.shippingAddress?.contact_name ||
+        order.billingAddress?.contact_name ||
+        '';
+      const guestPhone =
+        order.shippingAddress?.contact_phone ||
+        order.billingAddress?.contact_phone ||
+        '';
+      const guestEmail = order.billingAddress?.email || '';
+
+      order.user = {
+        id: null,
+        guest_id: null,
+        f_name: guestName,
+        l_name: null,
+        name: guestName,
+        phone: guestPhone,
+        email: guestEmail,
+        image: null,
+        status: 'ACTIVE',
+        is_guest: true,
+      } as any;
+    }
+
+    return order.user;
+  }
 }

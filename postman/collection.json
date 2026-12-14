@@ -7969,105 +7969,6 @@
           ]
         },
         {
-          "name": "Product Type",
-          "item": [
-            {
-              "name": "getAllProductTypes (GET /product-type/all)",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json",
-                    "type": "text"
-                  },
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{token}}",
-                    "type": "text"
-                  }
-                ],
-                "url": {
-                  "raw": "{{baseUrl}}/product-type/all",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "product-type",
-                    "all"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "create (POST /product-type)",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json",
-                    "type": "text"
-                  },
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{token}}",
-                    "type": "text"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"name\": \"Sample Name\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{baseUrl}}/product-type",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "product-type"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "findAll (GET /product-type)",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json",
-                    "type": "text"
-                  },
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{token}}",
-                    "type": "text"
-                  }
-                ],
-                "url": {
-                  "raw": "{{baseUrl}}/product-type",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "product-type"
-                  ]
-                }
-              },
-              "response": []
-            }
-          ]
-        },
-        {
           "name": "Product",
           "item": [
             {
@@ -8211,7 +8112,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"shop_id\": 1,\n  \"is_admin\": true,\n  \"user_id\": 1,\n  \"status\": \"ACTIVE\",\n  \"vendor_id\": 1,\n  \"product_type_id\": 1,\n  \"category_id\": 1,\n  \"sub_category_id\": 1,\n  \"sub_sub_sub_category_id\": 1,\n  \"brand_id\": 1,\n  \"startPrice\": 99.99,\n  \"endPrice\": 99.99,\n  \"product_id\": 1,\n  \"sub_sub_category_id\": 1,\n  \"name\": \"Sample Name\",\n  \"type\": \"Sample type\",\n  \"sort_by\": \"Sample sort_by\",\n  \"is_approved\": true,\n  \"is_free_delivery\": true,\n  \"is_shipping_available\": true,\n  \"is_pickup_available\": true,\n  \"sub_admin_id\": 1,\n  \"product_type\": \"Sample product_type\",\n  \"district\": \"Sample City\",\n  \"page\": 1,\n  \"limit\": 1,\n  \"shuffle_seed\": \"Sample shuffle_seed\"\n}",
+                  "raw": "{\n  \"shop_id\": 1,\n  \"is_admin\": true,\n  \"user_id\": 1,\n  \"status\": \"ACTIVE\",\n  \"vendor_id\": 1,\n  \"category_id\": 1,\n  \"sub_category_id\": 1,\n  \"sub_sub_sub_category_id\": 1,\n  \"brand_id\": 1,\n  \"startPrice\": 99.99,\n  \"endPrice\": 99.99,\n  \"product_id\": 1,\n  \"sub_sub_category_id\": 1,\n  \"name\": \"Sample Name\",\n  \"type\": \"Sample type\",\n  \"sort_by\": \"Sample sort_by\",\n  \"is_approved\": true,\n  \"is_free_delivery\": true,\n  \"is_shipping_available\": true,\n  \"is_pickup_available\": true,\n  \"sub_admin_id\": 1,\n  \"product_type\": \"Sample product_type\",\n  \"district\": \"Sample City\",\n  \"page\": 1,\n  \"limit\": 1,\n  \"shuffle_seed\": \"Sample shuffle_seed\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -18830,16 +18731,10 @@
                 },
                 "url": {
                   "raw": "{{baseUrl}}/service-provider/product/list",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "service-provider",
-                    "product",
-                    "list"
-                  ]
+                  "host": ["{{baseUrl}}"],
+                  "path": ["service-provider", "product", "list"]
                 },
-                "description": "Lists storefront-visible products for any vendor using the existing service-provider API key. At least one of externalRefId or vendorId is required. externalRefId is resolved first; when no vendor matches, vendorId is used if supplied. Neither resolving returns 404; database failures return 500 without fallback. IDs, page, and limit must be positive integers; page and limit are required. Optional categoryId/subCategoryId map to category_id/sub_category_id (camelCase wins if both forms are supplied). Supports existing storefront filters including sub_sub_category_id, sub_sub_sub_category_id, name, brand_id, shop_id, startPrice, endPrice, sort_by, product_type, district, delivery flags, type, and shuffle_seed. Admin/user overrides are ignored and RECYCLE_BIN is rejected. Success returns HTTP 201 with the existing product-list pagination envelope. Saved examples illustrate request variants and an empty successful result; they are not captured live responses."
+                "description": "Lists storefront-visible products for any vendor using the existing service-provider API key. At least one of externalRefId or vendorId is required. externalRefId is resolved first; when no vendor matches, vendorId is used if supplied. Neither resolving returns 404; database failures return 500 without fallback. IDs, page, and limit must be positive integers; page and limit are required. Optional categoryId/subCategoryId map to category_id/sub_category_id (camelCase wins if both forms are supplied). Supports existing storefront filters including sub_sub_category_id, sub_sub_sub_category_id, name, brand_id, shop_id, startPrice, endPrice, sort_by, district, delivery flags, type, and shuffle_seed. Admin/user overrides are ignored and RECYCLE_BIN is rejected. Success returns HTTP 201 with the existing product-list pagination envelope. Saved examples illustrate request variants and an empty successful result; they are not captured live responses."
               },
               "response": [
                 {

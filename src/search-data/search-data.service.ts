@@ -140,7 +140,6 @@ export class SearchDataService {
       .createQueryBuilder('product')
       .innerJoin('product.shop', 'shop')
       .innerJoin('shop.vendor', 'vendor')
-      .leftJoin('product.product_type', 'productType')
       .select('product.categoryId', 'categoryId')
       .addSelect('product.subCategoryId', 'subCategoryId')
       .addSelect('product.subSubCategoryId', 'subSubCategoryId')
@@ -152,12 +151,6 @@ export class SearchDataService {
         approved: IS_APPROVED_METHOD.APPROVED,
       })
       .distinct(true);
-
-    if (filter.product_type) {
-      const typeName =
-        filter.product_type === 'PHYSICAL' ? 'Physical' : 'Service';
-      query.andWhere('productType.name = :typeName', { typeName });
-    }
 
     const rows = await query.getRawMany<ProductCategoryRow>();
     const matches = this.mapProductRowsToTree(rows, tree);

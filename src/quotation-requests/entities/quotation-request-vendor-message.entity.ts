@@ -1,5 +1,4 @@
 // import {Column, Entity, ManyToOne, OneToMany, PrimaryGeneratedColumn} from "typeorm";
-// import {ProductType} from "../../product-type/entities/product-type.entity";
 // import {Auditable} from "../../common/base-entity";
 // import {Vendor} from "../../vendor/entities/vendor.entity";
 // import {QuotationRequest} from "./quotation-request.entity";

@@ -1,25 +1,38 @@
 import { planLimit } from '../subscription-plan/subscription-access';
-import {BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException,} from '@nestjs/common';
-import {InjectRepository} from '@nestjs/typeorm';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
-import {Brackets, DataSource, Repository} from 'typeorm';
-import {CreateVendorDto} from './dto/create-vendor.dto';
-import {RegisterVendorDto} from './dto/register-vendor.dto';
-import {UpdateVendorDto} from './dto/update-vendor.dto';
-import {Vendor} from './entities/vendor.entity';
-import {Shop} from 'src/shop/entities/shop.entity';
-import {ShopService} from 'src/shop/shop.service';
-import {VendorDto} from './dto/vendor.dto';
-import {VendorBankDetails} from './entities/vendor-bank-details.entity';
-import {UpdateBankDetailsDto} from './dto/update-vendor-bank-details.dto';
-import {plainToClass, plainToInstance} from 'class-transformer';
-import {ShopBannerService} from 'src/shop-banner/shop-banner.service';
-import {UpdateVendorPasswordDto} from './dto/update-vendor-password.dto';
-import {ExcelExportHelper, paginate} from 'src/common/helpers/common.helper';
-import {SubscriptionPlan} from '../subscription-plan/entities/subscription-plan.entity';
-import {validateParams} from 'src/common/helpers/validator.helper';
-import {CheckVendorDto} from './dto/check-vendorDto';
-import { BOOLEAN_TYPE, BUNDLE_TYPE, IS_APPROVED_METHOD, STATUS, VENDOR_SUBSCRIPTION_STATUS } from 'src/utils/types';
+import { Brackets, DataSource, Repository } from 'typeorm';
+import { CreateVendorDto } from './dto/create-vendor.dto';
+import { RegisterVendorDto } from './dto/register-vendor.dto';
+import { UpdateVendorDto } from './dto/update-vendor.dto';
+import { Vendor } from './entities/vendor.entity';
+import { Shop } from 'src/shop/entities/shop.entity';
+import { ShopService } from 'src/shop/shop.service';
+import { VendorDto } from './dto/vendor.dto';
+import { VendorBankDetails } from './entities/vendor-bank-details.entity';
+import { UpdateBankDetailsDto } from './dto/update-vendor-bank-details.dto';
+import { plainToClass, plainToInstance } from 'class-transformer';
+import { ShopBannerService } from 'src/shop-banner/shop-banner.service';
+import { UpdateVendorPasswordDto } from './dto/update-vendor-password.dto';
+import { ExcelExportHelper, paginate } from 'src/common/helpers/common.helper';
+import { SubscriptionPlan } from '../subscription-plan/entities/subscription-plan.entity';
+import { validateParams } from 'src/common/helpers/validator.helper';
+import { CheckVendorDto } from './dto/check-vendorDto';
+import {
+  BOOLEAN_TYPE,
+  BUNDLE_TYPE,
+  IS_APPROVED_METHOD,
+  STATUS,
+  VENDOR_SUBSCRIPTION_STATUS,
+} from 'src/utils/types';
 import { MailService } from 'src/mail/mail.service';
 import { BundlePackageVendor } from 'src/bundle-package-vendor/entities/bundle-package-vendor.entity';
 import { BundlePackage } from 'src/bundle-package/entities/bundle-package.entity';
@@ -36,13 +49,19 @@ import { Template } from 'src/template/entities/template.entity';
 @Injectable()
 export class VendorService {
   async recordCatalogLogin(id: number) {
-    return this.vendorRepository.manager.transaction(async manager => {
-      const vendor = await manager.findOneOrFail(Vendor, { where: { id }, lock: { mode: 'pessimistic_write' } });
+    return this.vendorRepository.manager.transaction(async (manager) => {
+      const vendor = await manager.findOneOrFail(Vendor, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
       await manager.update(Vendor, id, {
         catalog_previous_login: vendor.catalog_last_login,
         catalog_last_login: () => 'CURRENT_TIMESTAMP(6)',
       });
-      return { previousLoginAt: vendor.catalog_last_login, firstLogin: !vendor.catalog_last_login };
+      return {
+        previousLoginAt: vendor.catalog_last_login,
+        firstLogin: !vendor.catalog_last_login,
+      };
     });
   }
 
@@ -81,12 +100,17 @@ export class VendorService {
 
   assertSuperAdmin(user: { role?: string; roleType?: string }) {
     if (user?.role !== 'admin' || user?.roleType !== 'admin') {
-      throw new ForbiddenException('Only the super admin can manage vendor accounts.');
+      throw new ForbiddenException(
+        'Only the super admin can manage vendor accounts.',
+      );
     }
   }
 
   async certificateStatus(vendorId: number) {
-    const vendor = await this.vendorRepository.findOne({ where: { id: vendorId }, relations: ['shop'] });
+    const vendor = await this.vendorRepository.findOne({
+      where: { id: vendorId },
+      relations: ['shop'],
+    });
     if (!vendor?.shop) throw new NotFoundException('Vendor shop not found.');
     const shop = vendor.shop;
     let domain: string | null = null;
@@ -107,7 +131,12 @@ export class VendorService {
   async createVendor(
     registerVendorDto: RegisterVendorDto,
     requirePurchasedSubscription = false,
-    certificateFlow: 'none' | 'super-admin' | 'service-provider' = requirePurchasedSubscription ? 'service-provider' : 'none',
+    certificateFlow:
+      | 'none'
+      | 'super-admin'
+      | 'service-provider' = requirePurchasedSubscription
+      ? 'service-provider'
+      : 'none',
   ): Promise<any> {
     const provisionCertificate = certificateFlow === 'super-admin';
 
@@ -161,7 +190,7 @@ export class VendorService {
         <strong>Email Address:</strong> ${contact_person_email}
         <strong>Contact No 1:</strong> ${contact_person_phone1}<br/>
         <strong>Contact No 2:</strong> ${contact_person_phone2 || 'N/A'}<br/>
-        `
+        `,
       );
 
       // 2. Send confirmation email to vendor
@@ -177,13 +206,18 @@ export class VendorService {
         If you do not hear from us within that period, please feel free to contact us at <strong>011 222 3 222</strong>.<br/><br/>
         Best regards,<br/>
         <strong>bizbuddy.lk</strong>
-        `
+        `,
       );
 
       return 'KYC submission handled. Emails and SMS sent. Vendor not stored.';
     }
 
-    validateParams(registerVendorDto, ['email', 'phone', 'password', 'shop_name']);
+    validateParams(registerVendorDto, [
+      'email',
+      'phone',
+      'password',
+      'shop_name',
+    ]);
     if (requirePurchasedSubscription) {
       validateParams(registerVendorDto, [
         'externalRefId',
@@ -232,9 +266,7 @@ export class VendorService {
         },
       });
       if (!subscriptionPlan) {
-        throw new NotFoundException(
-          'Active subscription plan not found',
-        );
+        throw new NotFoundException('Active subscription plan not found');
       }
     } else if (!requirePurchasedSubscription) {
       subscriptionPlan = await this.subscriptionPlanRepository.findOneBy({
@@ -244,13 +276,23 @@ export class VendorService {
 
     if (provisionCertificate && !requirePurchasedSubscription) {
       // Validate before storing a vendor, so invalid hostnames cannot leave partial registration.
-      const slug = registerVendorDto.slug?.trim() || registerVendorDto.shop_name?.toLowerCase().trim().replace(/\s+/g, '-').replace(/[^\w\-]+/g, '').replace(/\-\-+/g, '-');
+      const slug =
+        registerVendorDto.slug?.trim() ||
+        registerVendorDto.shop_name
+          ?.toLowerCase()
+          .trim()
+          .replace(/\s+/g, '-')
+          .replace(/[^\w\-]+/g, '')
+          .replace(/\-\-+/g, '-');
       this.certificates.domain(slug);
     }
     const hashedPassword = await bcrypt.hash(registerVendorDto.password, 10);
     const registration = await this.dataSource.transaction(async (manager) => {
       let assignedSubAdmin = null;
-      if (registerVendorDto.is_admin === 'Y' && registerVendorDto.sub_admin_id) {
+      if (
+        registerVendorDto.is_admin === 'Y' &&
+        registerVendorDto.sub_admin_id
+      ) {
         assignedSubAdmin = await manager.getRepository(SubAdmin).findOne({
           where: {
             id: registerVendorDto.sub_admin_id,
@@ -265,7 +307,10 @@ export class VendorService {
         }
       }
 
-      const shop = await this.shopService.createShop(registerVendorDto, manager);
+      const shop = await this.shopService.createShop(
+        registerVendorDto,
+        manager,
+      );
       const vendorRepository = manager.getRepository(Vendor);
       const savedVendor = await vendorRepository.save(
         vendorRepository.create({
@@ -275,7 +320,9 @@ export class VendorService {
           phone: registerVendorDto.phone,
           image: registerVendorDto.image,
           password: hashedPassword,
-          status: requirePurchasedSubscription ? STATUS.ACTIVE : STATUS.INACTIVE,
+          status: requirePurchasedSubscription
+            ? STATUS.ACTIVE
+            : STATUS.INACTIVE,
           person_designation: registerVendorDto.person_designation,
           shop,
           subscriptionPlan,
@@ -309,81 +356,90 @@ export class VendorService {
       return { savedVendor, shop };
     });
 
-      const { savedVendor, shop } = registration;
-      if (provisionCertificate && !requirePurchasedSubscription) {
-        try {
-          await this.certificates.refresh(shop);
-        } catch (error) {
-          // Registration succeeded. Keep INACTIVE and report the recoverable state in admin.
-          Logger.warn(`Vendor ${savedVendor.id}: certificate submission unavailable`, 'VendorService');
-        }
+    const { savedVendor, shop } = registration;
+    if (provisionCertificate && !requirePurchasedSubscription) {
+      try {
+        await this.certificates.refresh(shop);
+      } catch (error) {
+        // Registration succeeded. Keep INACTIVE and report the recoverable state in admin.
+        Logger.warn(
+          `Vendor ${savedVendor.id}: certificate submission unavailable`,
+          'VendorService',
+        );
       }
+    }
 
-      // Create shop banners
-      if (
-        registerVendorDto.shop_banners &&
-        registerVendorDto.shop_banners.length > 0
-      ) {
-        const shopBannerDto = {
-          shop_id: shop.id,
-          banners: registerVendorDto.shop_banners,
-          vendor_bundle_id: registerVendorDto.vendor_bundle_id,
-        };
-
-        try {
-          await this.shopBannerService.createShopBanners(shopBannerDto);
-        } catch (error) {
-          console.error('Vendor created, but shop banner creation failed:', error);
-        }
-      }
-
-      // If vendor is an admin and rating is provided, add a review
-      if (registerVendorDto.is_admin === 'Y' && registerVendorDto.rating) {
-        try {
-          await this.vendorReviewService.addReview({
-            vendor_id: savedVendor.id,
-            user_id: null,
-            rating: registerVendorDto.rating,
-            review_description: null,
-          });
-        } catch (error) {
-          console.error('Vendor created, but initial review creation failed:', error);
-        }
-      }
-
-      // Send welcome email to the vendor
-      const recipientInfo = {
-        email: savedVendor.email,
-        name: `${savedVendor.f_name} ${savedVendor.l_name}`,
+    // Create shop banners
+    if (
+      registerVendorDto.shop_banners &&
+      registerVendorDto.shop_banners.length > 0
+    ) {
+      const shopBannerDto = {
+        shop_id: shop.id,
+        banners: registerVendorDto.shop_banners,
+        vendor_bundle_id: registerVendorDto.vendor_bundle_id,
       };
 
       try {
-        if (registerVendorDto.is_admin === 'Y') {
-          await this.mailService.sendCustomEmail(
-            recipientInfo,
-            'Welcome to Marketplace!',
-            `Congratulations! Your vendor account has been successfully created. You can now start managing your shop: ${shop.name}.`,
-            'If you have any questions, feel free to contact our support team.'
-          );
-        } else {
-          await this.mailService.sendCustomEmail(
-            recipientInfo,
-            'Vendor Registration Received',
-            `Thank you for registering on Marketplace. Our team has received your information.`,
-            'A sales person will contact you within 3 working days.'
-          );
-        }
+        await this.shopBannerService.createShopBanners(shopBannerDto);
       } catch (error) {
-        console.error('Vendor created, but welcome email failed:', error);
+        console.error(
+          'Vendor created, but shop banner creation failed:',
+          error,
+        );
       }
+    }
 
-      // Fetch the saved vendor with shop and banners
-      const vendorWithRelations = await this.vendorRepository.findOne({
-        where: { id: savedVendor.id },
-        relations: ['shop', 'shop.banners', 'subscriptionPlan'],
-      });
+    // If vendor is an admin and rating is provided, add a review
+    if (registerVendorDto.is_admin === 'Y' && registerVendorDto.rating) {
+      try {
+        await this.vendorReviewService.addReview({
+          vendor_id: savedVendor.id,
+          user_id: null,
+          rating: registerVendorDto.rating,
+          review_description: null,
+        });
+      } catch (error) {
+        console.error(
+          'Vendor created, but initial review creation failed:',
+          error,
+        );
+      }
+    }
 
-      return vendorWithRelations;
+    // Send welcome email to the vendor
+    const recipientInfo = {
+      email: savedVendor.email,
+      name: `${savedVendor.f_name} ${savedVendor.l_name}`,
+    };
+
+    try {
+      if (registerVendorDto.is_admin === 'Y') {
+        await this.mailService.sendCustomEmail(
+          recipientInfo,
+          'Welcome to Marketplace!',
+          `Congratulations! Your vendor account has been successfully created. You can now start managing your shop: ${shop.name}.`,
+          'If you have any questions, feel free to contact our support team.',
+        );
+      } else {
+        await this.mailService.sendCustomEmail(
+          recipientInfo,
+          'Vendor Registration Received',
+          `Thank you for registering on Marketplace. Our team has received your information.`,
+          'A sales person will contact you within 3 working days.',
+        );
+      }
+    } catch (error) {
+      console.error('Vendor created, but welcome email failed:', error);
+    }
+
+    // Fetch the saved vendor with shop and banners
+    const vendorWithRelations = await this.vendorRepository.findOne({
+      where: { id: savedVendor.id },
+      relations: ['shop', 'shop.banners', 'subscriptionPlan'],
+    });
+
+    return vendorWithRelations;
   }
   async updateVendorDetails(
     updateVendorDetailsDto: UpdateVendorDto,
@@ -417,8 +473,15 @@ export class VendorService {
 
     // Update the vendor with only the fields that are present in the DTO
     // Basic profile updates cannot bypass the protected activation/certificate flow.
-    for (const field of ['f_name', 'l_name', 'email', 'phone', 'image'] as const) {
-      if (updateVendorDetailsDto[field] !== undefined) vendor[field] = updateVendorDetailsDto[field];
+    for (const field of [
+      'f_name',
+      'l_name',
+      'email',
+      'phone',
+      'image',
+    ] as const) {
+      if (updateVendorDetailsDto[field] !== undefined)
+        vendor[field] = updateVendorDetailsDto[field];
     }
 
     // Save the updated vendor
@@ -457,7 +520,9 @@ export class VendorService {
     // Prevent setting the new password as the current password
     const isSamePassword = await bcrypt.compare(new_password, vendor.password);
     if (isSamePassword) {
-      throw new BadRequestException('This password was used previously. Please choose a new one.');
+      throw new BadRequestException(
+        'This password was used previously. Please choose a new one.',
+      );
     }
 
     // Hash the new password
@@ -483,10 +548,7 @@ export class VendorService {
   ): Promise<any> {
     const { new_password } = updateVendorPasswordDto;
 
-    validateParams(updateVendorPasswordDto, [
-      'id',
-      'new_password',
-    ]);
+    validateParams(updateVendorPasswordDto, ['id', 'new_password']);
 
     // Find the vendor
     const vendor = await this.vendorRepository.findOne({
@@ -499,7 +561,9 @@ export class VendorService {
     // Prevent setting the new password as the current password
     const isSamePassword = await bcrypt.compare(new_password, vendor.password);
     if (isSamePassword) {
-      throw new BadRequestException('This password was used previously. Please choose a new one.');
+      throw new BadRequestException(
+        'This password was used previously. Please choose a new one.',
+      );
     }
 
     // Hash the new password
@@ -568,24 +632,36 @@ export class VendorService {
     }
     if (vendor.status === status) return plainToInstance(Vendor, vendor);
 
-    if (status === STATUS.ACTIVE) await this.certificates.assertReady(vendor.shop);
+    if (status === STATUS.ACTIVE)
+      await this.certificates.assertReady(vendor.shop);
 
     const update = await this.vendorRepository.update(
       { id: vendorId, status: vendor.status, is_deleted: false },
       { status },
     );
-    if (!update.affected) throw new ConflictException('Seller status changed. Refresh and try again.');
+    if (!update.affected)
+      throw new ConflictException(
+        'Seller status changed. Refresh and try again.',
+      );
     vendor.status = status;
     return plainToInstance(Vendor, vendor);
   }
 
   async assertNotSuspended(vendorId: number) {
-    if (await this.vendorRepository.existsBy({ id: vendorId, status: 'SUSPENDED' })) {
+    if (
+      await this.vendorRepository.existsBy({
+        id: vendorId,
+        status: 'SUSPENDED',
+      })
+    ) {
       throw new ForbiddenException('Seller account is suspended.');
     }
   }
 
-  async updateVendorTrust(vendorId: number, status: BOOLEAN_TYPE): Promise<Vendor> {
+  async updateVendorTrust(
+    vendorId: number,
+    status: BOOLEAN_TYPE,
+  ): Promise<Vendor> {
     const vendor: Vendor = await this.vendorRepository.findOne({
       where: { id: vendorId },
       relations: ['shop'],
@@ -604,7 +680,10 @@ export class VendorService {
     return plainToInstance(Vendor, vendor);
   }
 
-  async updateVendorVerify(vendorId: number, status: BOOLEAN_TYPE): Promise<Vendor> {
+  async updateVendorVerify(
+    vendorId: number,
+    status: BOOLEAN_TYPE,
+  ): Promise<Vendor> {
     const vendor: Vendor = await this.vendorRepository.findOne({
       where: { id: vendorId },
       relations: ['shop'],
@@ -716,7 +795,9 @@ export class VendorService {
     }
 
     if (!vendor) {
-      throw new NotFoundException(`Vendor with externalRefId or ID ${externalRefId} not found`);
+      throw new NotFoundException(
+        `Vendor with externalRefId or ID ${externalRefId} not found`,
+      );
     }
 
     return vendor;
@@ -733,7 +814,13 @@ export class VendorService {
       .leftJoinAndSelect('vendor.reviews', 'reviews')
       .leftJoinAndSelect('vendor.template', 'template')
       .leftJoin('vendor.sub_admin', 'sub_admin')
-      .addSelect(['sub_admin.id', 'sub_admin.name', 'sub_admin.email', 'sub_admin.role_name', 'sub_admin.phone'])
+      .addSelect([
+        'sub_admin.id',
+        'sub_admin.name',
+        'sub_admin.email',
+        'sub_admin.role_name',
+        'sub_admin.phone',
+      ])
       .leftJoinAndSelect('vendor.sub_vendors', 'subVendors')
       .leftJoinAndSelect(
         'shop.banners',
@@ -742,12 +829,15 @@ export class VendorService {
         {
           isActive: true,
           isApproved: IS_APPROVED_METHOD.APPROVED,
-        }
+        },
       )
       .leftJoinAndSelect('sbanners.bundleBanner', 'bundleBanner')
       .leftJoinAndSelect('bundleBanner.bundle_package_vendor', 'bundleVendor')
       .leftJoinAndSelect('bundleVendor.bundlePackage', 'bundlePkg')
-      .andWhere('(bundlePkg.is_hidden IS NULL OR bundlePkg.is_hidden != :isHidden)', { isHidden: 'Y' })
+      .andWhere(
+        '(bundlePkg.is_hidden IS NULL OR bundlePkg.is_hidden != :isHidden)',
+        { isHidden: 'Y' },
+      )
       .where('vendor.id = :id', { id })
       .getOne();
 
@@ -755,7 +845,10 @@ export class VendorService {
       throw new NotFoundException('Vendor not found');
     }
 
-    if (vendor.shop) vendor.shop.currency_locked = await this.shopService.isCurrencyLocked(vendor.shop);
+    if (vendor.shop)
+      vendor.shop.currency_locked = await this.shopService.isCurrencyLocked(
+        vendor.shop,
+      );
 
     if (vendor.shop?.delivery_districts?.length) {
       vendor.shop['shop_delivery_districts'] = vendor.shop.delivery_districts
@@ -773,9 +866,8 @@ export class VendorService {
   }
 
   async getVendorByShopSlug(slug: string): Promise<Vendor> {
-    
     if (!slug) {
-      throw new NotFoundException("Shop domain is required")
+      throw new NotFoundException('Shop domain is required');
     }
     const vendor = await this.vendorRepository
       .createQueryBuilder('vendor')
@@ -791,7 +883,12 @@ export class VendorService {
       throw new NotFoundException(`Vendor with shop domain ${slug} not found`);
     }
 
-    if (vendor.status !== STATUS.ACTIVE || vendor.is_deleted || !vendor.shop || vendor.shop.is_deleted) {
+    if (
+      vendor.status !== STATUS.ACTIVE ||
+      vendor.is_deleted ||
+      !vendor.shop ||
+      vendor.shop.is_deleted
+    ) {
       throw new NotFoundException('This shop is currently unavailable.');
     }
 
@@ -803,7 +900,21 @@ export class VendorService {
   }
 
   async getVendorsList(vendorDto: VendorDto): Promise<any> {
-    const { page, limit, name, shop_name, district, city, status, rating, category_id, sort_by, first_letter, sub_admin_id, payment_status } = vendorDto;
+    const {
+      page,
+      limit,
+      name,
+      shop_name,
+      district,
+      city,
+      status,
+      rating,
+      category_id,
+      sort_by,
+      first_letter,
+      sub_admin_id,
+      payment_status,
+    } = vendorDto;
 
     // Validate pagination parameters (if applicable)
     if (!page || !limit) {
@@ -819,18 +930,32 @@ export class VendorService {
       .leftJoin('vendor.sub_admin', 'sub_admin')
       .leftJoin('vendor.payments', 'payments')
       .addSelect('subscriptionPlan.is_store_enabled')
-      .addSelect(['sub_admin.id', 'sub_admin.name', 'sub_admin.email', 'sub_admin.role_name', 'sub_admin.phone'])
-      .leftJoinAndSelect('shop.banners', 'banners', 'banners.is_active = :isActive AND banners.is_approved = :isApproved', {
-        isActive: true,
-        isApproved: IS_APPROVED_METHOD.APPROVED,
-      })
+      .addSelect([
+        'sub_admin.id',
+        'sub_admin.name',
+        'sub_admin.email',
+        'sub_admin.role_name',
+        'sub_admin.phone',
+      ])
+      .leftJoinAndSelect(
+        'shop.banners',
+        'banners',
+        'banners.is_active = :isActive AND banners.is_approved = :isApproved',
+        {
+          isActive: true,
+          isApproved: IS_APPROVED_METHOD.APPROVED,
+        },
+      )
       .leftJoinAndSelect('banners.bundleBanner', 'bundleBanner')
       .leftJoinAndSelect('bundleBanner.bundle_package_vendor', 'bundleVendor')
       .leftJoinAndSelect('bundleVendor.bundlePackage', 'bundlePkg')
-      .andWhere('(bundlePkg.is_hidden IS NULL OR bundlePkg.is_hidden != :isHidden)', { isHidden: 'Y' })
+      .andWhere(
+        '(bundlePkg.is_hidden IS NULL OR bundlePkg.is_hidden != :isHidden)',
+        { isHidden: 'Y' },
+      )
       .leftJoin('shop.products', 'products');
-      query.leftJoin('shop.delivery_districts', 'shopDeliveryDistrict');
-      query.leftJoin('shopDeliveryDistrict.district', 'districtEntity');
+    query.leftJoin('shop.delivery_districts', 'shopDeliveryDistrict');
+    query.leftJoin('shopDeliveryDistrict.district', 'districtEntity');
 
     // Apply name filter
     if (name) {
@@ -847,13 +972,25 @@ export class VendorService {
         new Brackets((qb) => {
           qb.where(`REPLACE(LOWER(shop.name), ' ', '') LIKE :normalizedName`, {
             normalizedName: `%${normalizedName}%`,
-          }).orWhere(`REPLACE(LOWER(products.name), ' ', '') LIKE :normalizedName`, {
-            normalizedName: `%${normalizedName}%`,
-          }).orWhere(`REPLACE(LOWER(products.search_tag), ' ', '') LIKE :normalizedName`, {
-            normalizedName: `%${normalizedName}%`,
-          }).orWhere(`REPLACE(LOWER(shop.search_tag), ' ', '') LIKE :normalizedName`, {
-            normalizedName: `%${normalizedName}%`,
-      });
+          })
+            .orWhere(
+              `REPLACE(LOWER(products.name), ' ', '') LIKE :normalizedName`,
+              {
+                normalizedName: `%${normalizedName}%`,
+              },
+            )
+            .orWhere(
+              `REPLACE(LOWER(products.search_tag), ' ', '') LIKE :normalizedName`,
+              {
+                normalizedName: `%${normalizedName}%`,
+              },
+            )
+            .orWhere(
+              `REPLACE(LOWER(shop.search_tag), ' ', '') LIKE :normalizedName`,
+              {
+                normalizedName: `%${normalizedName}%`,
+              },
+            );
         }),
       );
     }
@@ -861,7 +998,7 @@ export class VendorService {
     if (Array.isArray(district) && district.length > 0) {
       query.andWhere(
         '(districtEntity.id IN (:...districtIds) OR districtEntity.name = :islandWide)',
-        { districtIds: district, islandWide: 'Island Wide' }
+        { districtIds: district, islandWide: 'Island Wide' },
       );
     }
 
@@ -895,10 +1032,13 @@ export class VendorService {
     }
 
     if (payment_status) {
-      query.andWhere('payments.payment_status = :payment_status', { payment_status })
-           .andWhere('payments.data_type IN (:...types)', {
-             types: ['SUBSCRIPTION_PAYMENT', 'SUBSCRIPTION_UPGRADE'],
-           });
+      query
+        .andWhere('payments.payment_status = :payment_status', {
+          payment_status,
+        })
+        .andWhere('payments.data_type IN (:...types)', {
+          types: ['SUBSCRIPTION_PAYMENT', 'SUBSCRIPTION_UPGRADE'],
+        });
     }
 
     // Sorting
@@ -907,8 +1047,7 @@ export class VendorService {
     } else if (sort_by === 'LATEST_SELLER') {
       query.orderBy('vendor.created_datetime', 'DESC'); // Sort by latest vendors
     } else {
-      query.orderBy('vendor.is_verified', 'ASC')
-           .addOrderBy('shop.name', 'ASC'); // Default sort by shop name
+      query.orderBy('vendor.is_verified', 'ASC').addOrderBy('shop.name', 'ASC'); // Default sort by shop name
     }
 
     // Pagination
@@ -916,7 +1055,19 @@ export class VendorService {
   }
 
   async exportVendorsToExcel(vendorDto: VendorDto, res: any): Promise<any> {
-    const { name, shop_name, district, city, status, rating, category_id, sort_by, first_letter, sub_admin_id, payment_status } = vendorDto;
+    const {
+      name,
+      shop_name,
+      district,
+      city,
+      status,
+      rating,
+      category_id,
+      sort_by,
+      first_letter,
+      sub_admin_id,
+      payment_status,
+    } = vendorDto;
 
     // Build query
     const query = this.vendorRepository.createQueryBuilder('vendor');
@@ -927,18 +1078,32 @@ export class VendorService {
       .leftJoin('vendor.sub_admin', 'sub_admin')
       .leftJoin('vendor.payments', 'payments')
       .addSelect('subscriptionPlan.is_store_enabled')
-      .addSelect(['sub_admin.id', 'sub_admin.name', 'sub_admin.email', 'sub_admin.role_name', 'sub_admin.phone'])
-      .leftJoinAndSelect('shop.banners', 'banners', 'banners.is_active = :isActive AND banners.is_approved = :isApproved', {
-        isActive: true,
-        isApproved: IS_APPROVED_METHOD.APPROVED,
-      })
+      .addSelect([
+        'sub_admin.id',
+        'sub_admin.name',
+        'sub_admin.email',
+        'sub_admin.role_name',
+        'sub_admin.phone',
+      ])
+      .leftJoinAndSelect(
+        'shop.banners',
+        'banners',
+        'banners.is_active = :isActive AND banners.is_approved = :isApproved',
+        {
+          isActive: true,
+          isApproved: IS_APPROVED_METHOD.APPROVED,
+        },
+      )
       .leftJoinAndSelect('banners.bundleBanner', 'bundleBanner')
       .leftJoinAndSelect('bundleBanner.bundle_package_vendor', 'bundleVendor')
       .leftJoinAndSelect('bundleVendor.bundlePackage', 'bundlePkg')
-      .andWhere('(bundlePkg.is_hidden IS NULL OR bundlePkg.is_hidden != :isHidden)', { isHidden: 'Y' })
+      .andWhere(
+        '(bundlePkg.is_hidden IS NULL OR bundlePkg.is_hidden != :isHidden)',
+        { isHidden: 'Y' },
+      )
       .leftJoin('shop.products', 'products');
-      query.leftJoin('shop.delivery_districts', 'shopDeliveryDistrict');
-      query.leftJoin('shopDeliveryDistrict.district', 'districtEntity');
+    query.leftJoin('shop.delivery_districts', 'shopDeliveryDistrict');
+    query.leftJoin('shopDeliveryDistrict.district', 'districtEntity');
 
     // Apply name filter
     if (name) {
@@ -955,11 +1120,19 @@ export class VendorService {
         new Brackets((qb) => {
           qb.where(`REPLACE(LOWER(shop.name), ' ', '') LIKE :normalizedName`, {
             normalizedName: `%${normalizedName}%`,
-          }).orWhere(`REPLACE(LOWER(products.name), ' ', '') LIKE :normalizedName`, {
-            normalizedName: `%${normalizedName}%`,
-          }).orWhere(`REPLACE(LOWER(products.search_tag), ' ', '') LIKE :normalizedName`, {
-            normalizedName: `%${normalizedName}%`,
           })
+            .orWhere(
+              `REPLACE(LOWER(products.name), ' ', '') LIKE :normalizedName`,
+              {
+                normalizedName: `%${normalizedName}%`,
+              },
+            )
+            .orWhere(
+              `REPLACE(LOWER(products.search_tag), ' ', '') LIKE :normalizedName`,
+              {
+                normalizedName: `%${normalizedName}%`,
+              },
+            );
         }),
       );
     }
@@ -967,7 +1140,7 @@ export class VendorService {
     if (Array.isArray(district) && district.length > 0) {
       query.andWhere(
         '(districtEntity.id IN (:...districtIds) OR districtEntity.name = :islandWide)',
-        { districtIds: district, islandWide: 'Island Wide' }
+        { districtIds: district, islandWide: 'Island Wide' },
       );
     }
 
@@ -1001,10 +1174,13 @@ export class VendorService {
     }
 
     if (payment_status) {
-      query.andWhere('payments.payment_status = :payment_status', { payment_status })
-           .andWhere('payments.data_type IN (:...types)', {
-             types: ['SUBSCRIPTION_PAYMENT', 'SUBSCRIPTION_UPGRADE'],
-           });
+      query
+        .andWhere('payments.payment_status = :payment_status', {
+          payment_status,
+        })
+        .andWhere('payments.data_type IN (:...types)', {
+          types: ['SUBSCRIPTION_PAYMENT', 'SUBSCRIPTION_UPGRADE'],
+        });
     }
 
     // Sorting
@@ -1013,8 +1189,7 @@ export class VendorService {
     } else if (sort_by === 'LATEST_SELLER') {
       query.orderBy('vendor.created_datetime', 'DESC'); // Sort by latest vendors
     } else {
-      query.orderBy('vendor.is_verified', 'ASC')
-           .addOrderBy('shop.name', 'ASC'); // Default sort by shop name
+      query.orderBy('vendor.is_verified', 'ASC').addOrderBy('shop.name', 'ASC'); // Default sort by shop name
     }
 
     const vendors = await query.getMany();
@@ -1047,7 +1222,7 @@ export class VendorService {
       phone: vendor.phone,
       email: vendor.email,
       status: vendor.status,
-      total_products: vendor.order_count?? 0,
+      total_products: vendor.order_count ?? 0,
       total_orders: vendor.product_count ?? 0,
     }));
 
@@ -1151,15 +1326,21 @@ export class VendorService {
     return plainToClass(Vendor, await query.getMany());
   }
 
-  async checkVendorExists(checkVendorDto: CheckVendorDto): Promise<{ emailExists: boolean; phoneExists: boolean }> {
+  async checkVendorExists(
+    checkVendorDto: CheckVendorDto,
+  ): Promise<{ emailExists: boolean; phoneExists: boolean }> {
     const { email, phone } = checkVendorDto;
 
     if (!email && !phone) {
       throw new BadRequestException('Either email or phone must be provided');
     }
 
-    const emailExists = email ? await this.vendorRepository.exist({ where: { email } }) : false;
-    const phoneExists = phone ? await this.vendorRepository.exist({ where: { phone } }) : false;
+    const emailExists = email
+      ? await this.vendorRepository.exist({ where: { email } })
+      : false;
+    const phoneExists = phone
+      ? await this.vendorRepository.exist({ where: { phone } })
+      : false;
 
     return { emailExists, phoneExists };
   }
@@ -1180,7 +1361,9 @@ export class VendorService {
       relations: ['subscriptionPlan'],
     });
     if (!vendor) {
-      throw new NotFoundException(`Vendor with externalRefId ${externalRefId} not found`);
+      throw new NotFoundException(
+        `Vendor with externalRefId ${externalRefId} not found`,
+      );
     }
     return {
       vendor_id: vendor.id,
@@ -1239,9 +1422,14 @@ export class VendorService {
     return this.vendorRepository.save(vendor);
   }
 
-  async changeSubscriptionPlan(vendor_id: number, subscription_plan_id: number) {
+  async changeSubscriptionPlan(
+    vendor_id: number,
+    subscription_plan_id: number,
+  ) {
     if (!vendor_id || !subscription_plan_id) {
-      throw new BadRequestException('vendor_id and subscription_plan_id must be provided');
+      throw new BadRequestException(
+        'vendor_id and subscription_plan_id must be provided',
+      );
     }
 
     const vendor = await this.vendorRepository.findOne({
@@ -1266,22 +1454,26 @@ export class VendorService {
 
     return { message: 'Subscription plan updated successfully.' };
   }
-  
 
   async addBundlePackage(vendor_id: number, bundle_package_id: number) {
-
     if (!vendor_id && !bundle_package_id) {
-      throw new BadRequestException('vendor_id and bundle_package_id must be provided');
+      throw new BadRequestException(
+        'vendor_id and bundle_package_id must be provided',
+      );
     }
 
     // Find the vendor by ID
-    const vendor = await this.vendorRepository.findOne({ where: { id: vendor_id } });
+    const vendor = await this.vendorRepository.findOne({
+      where: { id: vendor_id },
+    });
     if (!vendor) {
       throw new NotFoundException('Vendor not found');
     }
 
     // Find the bundle package by ID
-    const bundlePackage = await this.bundlePackageRepository.findOne({ where: { id: bundle_package_id } });
+    const bundlePackage = await this.bundlePackageRepository.findOne({
+      where: { id: bundle_package_id },
+    });
     if (!bundlePackage) {
       throw new NotFoundException('Bundle package not found');
     }
@@ -1294,23 +1486,27 @@ export class VendorService {
     // Optionally, set an expiration date based on the bundle package's duration (if applicable)
     if (bundlePackage.bundle_package_days) {
       const expireDate = new Date();
-      expireDate.setDate(expireDate.getDate() + bundlePackage.bundle_package_days);
+      expireDate.setDate(
+        expireDate.getDate() + bundlePackage.bundle_package_days,
+      );
       bundlePackageVendor.expire_date = expireDate;
     }
 
     // Save the new relation record
-    const savedRecord = await this.bundlePackageVendorRepository.save(bundlePackageVendor);
+    const savedRecord =
+      await this.bundlePackageVendorRepository.save(bundlePackageVendor);
     return plainToClass(BundlePackageVendor, savedRecord);
   }
 
   async getVendorBundles(vendor_id: number) {
-
     if (!vendor_id) {
       throw new BadRequestException('vendor_id must be provided');
     }
 
     // Optionally, check that the vendor exists
-    const vendor = await this.vendorRepository.findOne({ where: { id: vendor_id } });
+    const vendor = await this.vendorRepository.findOne({
+      where: { id: vendor_id },
+    });
     if (!vendor) {
       throw new NotFoundException('Vendor not found');
     }
@@ -1318,14 +1514,22 @@ export class VendorService {
     // Retrieve all bundle-package links for this vendor
     const vendorBundles = await this.bundlePackageVendorRepository.find({
       where: { vendor: { id: vendor_id } },
-      relations: ['bundlePackage']
+      relations: ['bundlePackage'],
     });
 
     return vendorBundles;
   }
 
   async getVendorsWithSubscription(vendorDto: VendorDto): Promise<any> {
-    const { page, limit, shop_name, status, sort_by, sub_admin_id, payment_status } = vendorDto;
+    const {
+      page,
+      limit,
+      shop_name,
+      status,
+      sort_by,
+      sub_admin_id,
+      payment_status,
+    } = vendorDto;
 
     // Validate pagination parameters (if applicable)
     if (!page || !limit) {
@@ -1341,15 +1545,29 @@ export class VendorService {
       .leftJoin('vendor.sub_admin', 'sub_admin')
       .leftJoin('vendor.payments', 'payments')
       .addSelect('subscriptionPlan')
-      .addSelect(['sub_admin.id', 'sub_admin.name', 'sub_admin.email', 'sub_admin.role_name', 'sub_admin.phone'])
-      .leftJoinAndSelect('shop.banners', 'banners', 'banners.is_active = :isActive AND banners.is_approved = :isApproved', {
-        isActive: true,
-        isApproved: IS_APPROVED_METHOD.APPROVED,
-      })
+      .addSelect([
+        'sub_admin.id',
+        'sub_admin.name',
+        'sub_admin.email',
+        'sub_admin.role_name',
+        'sub_admin.phone',
+      ])
+      .leftJoinAndSelect(
+        'shop.banners',
+        'banners',
+        'banners.is_active = :isActive AND banners.is_approved = :isApproved',
+        {
+          isActive: true,
+          isApproved: IS_APPROVED_METHOD.APPROVED,
+        },
+      )
       .leftJoinAndSelect('banners.bundleBanner', 'bundleBanner')
       .leftJoinAndSelect('bundleBanner.bundle_package_vendor', 'bundleVendor')
       .leftJoinAndSelect('bundleVendor.bundlePackage', 'bundlePkg')
-      .andWhere('(bundlePkg.is_hidden IS NULL OR bundlePkg.is_hidden != :isHidden)', { isHidden: 'Y' })
+      .andWhere(
+        '(bundlePkg.is_hidden IS NULL OR bundlePkg.is_hidden != :isHidden)',
+        { isHidden: 'Y' },
+      )
       .leftJoin('shop.products', 'products');
 
     // Apply name filter
@@ -1370,10 +1588,13 @@ export class VendorService {
     }
 
     if (payment_status) {
-      query.andWhere('payments.payment_status = :payment_status', { payment_status })
-           .andWhere('payments.data_type IN (:...types)', {
-             types: ['SUBSCRIPTION_PAYMENT', 'SUBSCRIPTION_UPGRADE'],
-           });
+      query
+        .andWhere('payments.payment_status = :payment_status', {
+          payment_status,
+        })
+        .andWhere('payments.data_type IN (:...types)', {
+          types: ['SUBSCRIPTION_PAYMENT', 'SUBSCRIPTION_UPGRADE'],
+        });
     }
 
     // Sorting
@@ -1382,8 +1603,7 @@ export class VendorService {
     } else if (sort_by === 'LATEST_SELLER') {
       query.orderBy('vendor.created_datetime', 'DESC'); // Sort by latest vendors
     } else {
-      query.orderBy('vendor.is_verified', 'ASC')
-           .addOrderBy('shop.name', 'ASC'); // Default sort by shop name
+      query.orderBy('vendor.is_verified', 'ASC').addOrderBy('shop.name', 'ASC'); // Default sort by shop name
     }
 
     // Pagination
@@ -1417,10 +1637,17 @@ export class VendorService {
       throw new NotFoundException('Vendor subscription plan not found.');
     }
 
-    const planSlots = await planLimit(this.vendorRepository.manager, subscriptionPlan.id, 'product_limit');
-    const adoptedProducts = await this.productRepository.createQueryBuilder('product')
+    const planSlots = await planLimit(
+      this.vendorRepository.manager,
+      subscriptionPlan.id,
+      'product_limit',
+    );
+    const adoptedProducts = await this.productRepository
+      .createQueryBuilder('product')
       .where('product.shopId = :shopId', { shopId })
-      .andWhere('product.catalog_product_id IS NOT NULL AND product.is_deleted = false')
+      .andWhere(
+        'product.catalog_product_id IS NOT NULL AND product.is_deleted = false',
+      )
       .getCount();
 
     // Fetch all active bundles for the vendor
@@ -1429,36 +1656,26 @@ export class VendorService {
       relations: ['bundlePackage'],
     });
 
-    const validRelations = allRelations.filter(rel => !rel.isExpired && rel.bundlePackage.is_hidden !== 'Y');
+    const validRelations = allRelations.filter(
+      (rel) => !rel.isExpired && rel.bundlePackage.is_hidden !== 'Y',
+    );
 
     const bundles = await Promise.all(
-      validRelations.map(async relation => {
+      validRelations.map(async (relation) => {
         const bundle = relation.bundlePackage;
         const bundlePackageVendorId = relation.id;
 
-        const [usedPhysical, usedService] = await Promise.all([
-          this.bundleProductRepository.count({
-            where: {
-              bundle_package_vendor: { id: bundlePackageVendorId },
-              is_expired: BOOLEAN_TYPE.N,
-              product: { product_type: { name: 'Physical' } },
-            },
-            relations: ['product', 'product.product_type'],
-          }),
-          this.bundleProductRepository.count({
-            where: {
-              bundle_package_vendor: { id: bundlePackageVendorId },
-              is_expired: BOOLEAN_TYPE.N,
-              product: { product_type: { name: 'Service' } },
-            },
-            relations: ['product', 'product.product_type'],
-          }),
-        ]);
-
-        const availableProducts = Math.max((bundle.product_count || 0) - usedPhysical, 0);
-        const availableServices = Math.max((bundle.service_count || 0) - usedService, 0);
-
-        if (availableProducts === 0 && availableServices === 0) return null;
+        const usedProducts = await this.bundleProductRepository.count({
+          where: {
+            bundle_package_vendor: { id: bundlePackageVendorId },
+            is_expired: BOOLEAN_TYPE.N,
+          },
+        });
+        const availableProducts = Math.max(
+          (bundle.product_count || 0) - usedProducts,
+          0,
+        );
+        if (availableProducts === 0) return null;
 
         return {
           bundlePackage: bundle,
@@ -1468,9 +1685,8 @@ export class VendorService {
             isExpired: relation.isExpired,
           },
           availableProducts,
-          availableServices,
         };
-      })
+      }),
     );
 
     return {
@@ -1478,7 +1694,7 @@ export class VendorService {
         subscriptionPlan,
         availableProducts: Math.max(planSlots - adoptedProducts, 0),
       },
-      bundles: bundles.filter(b => b !== null),
+      bundles: bundles.filter((b) => b !== null),
     };
   }
 
@@ -1493,7 +1709,9 @@ export class VendorService {
     });
     if (!vendor) throw new NotFoundException('Vendor not found');
 
-    const template = await this.templateRepository.findOne({ where: { id: template_id } });
+    const template = await this.templateRepository.findOne({
+      where: { id: template_id },
+    });
     if (!template) throw new NotFoundException('Template not found');
 
     const unchanged = vendor.template?.id === template.id;
@@ -1527,13 +1745,16 @@ export class VendorService {
 
   async getVendorByPreviewToken(preview_token: string): Promise<Vendor> {
     const vendorByToken = await this.vendorRepository.findOne({
-      where: { preview_token }
+      where: { preview_token },
     });
 
     if (!vendorByToken) throw new NotFoundException('Invalid preview token');
 
     const now = new Date();
-    if (!vendorByToken.preview_token_expiry || now > vendorByToken.preview_token_expiry) {
+    if (
+      !vendorByToken.preview_token_expiry ||
+      now > vendorByToken.preview_token_expiry
+    ) {
       throw new BadRequestException('Preview token expired');
     }
     const vendor = await this.viewVendor(vendorByToken.id);

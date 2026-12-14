@@ -1,5 +1,8 @@
-import { checkStoreCapacity, lockSubscriptionShop } from '../subscription-plan/subscription-access';
-import {event} from '../catalogue-reports/ledger';
+import {
+  checkStoreCapacity,
+  lockSubscriptionShop,
+} from '../subscription-plan/subscription-access';
+import { event } from '../catalogue-reports/ledger';
 import {
   BadRequestException,
   ConflictException,
@@ -65,7 +68,8 @@ function variants(value: unknown): CatalogVariant[] {
   return rows;
 }
 
-const masterStatus = "COALESCE(JSON_UNQUOTE(JSON_EXTRACT(c.details, '$.status')), '1')";
+const masterStatus =
+  "COALESCE(JSON_UNQUOTE(JSON_EXTRACT(c.details, '$.status')), '1')";
 
 @Injectable()
 export class CatalogService {
@@ -80,10 +84,12 @@ export class CatalogService {
     return shop;
   }
 
-  async write(body: any, id?: string) {
-    return this.db.transaction(async (tx) => {
+  async write(body: any, id?: string, manager?: EntityManager) {
+    const transactionHost = manager ?? this.db;
+    return transactionHost.transaction(async (tx) => {
       const row = id ? await lockCatalog(tx, id) : tx.create(CatalogProduct);
-      const previousStock=row.stock||0, previousWholesale=row.wholesale??null;
+      const previousStock = row.stock || 0,
+        previousWholesale = row.wholesale ?? null;
       const nextVariants = variants(body.variants ?? row.variants ?? []);
       if (id && (await tx.countBy(Product, { catalog_product_id: id }))) {
         if (
@@ -99,7 +105,12 @@ export class CatalogService {
       }
       row.title = title(body.title ?? row.title);
       if (body.details !== undefined) {
-        if (!body.details || typeof body.details !== 'object' || Array.isArray(body.details)) throw new BadRequestException('Invalid product details');
+        if (
+          !body.details ||
+          typeof body.details !== 'object' ||
+          Array.isArray(body.details)
+        )
+          throw new BadRequestException('Invalid product details');
         row.details = body.details;
       }
       if (body.status !== undefined) {
@@ -108,7 +119,8 @@ export class CatalogService {
         row.details = { ...row.details, status: body.status };
       }
       if (body.shortDescription !== undefined) {
-        if (typeof body.shortDescription !== 'string') throw new BadRequestException('Invalid short description');
+        if (typeof body.shortDescription !== 'string')
+          throw new BadRequestException('Invalid short description');
         row.shortDescription = body.shortDescription;
       }
       row.description = body.description ?? row.description ?? '';
@@ -127,15 +139,30 @@ export class CatalogService {
           .createQueryBuilder(CatalogProduct, 'c')
           .where('LOWER(TRIM(c.title)) = LOWER(:title)', { title: row.title })
           .getMany();
-        if (sameTitleRows.some((existing) => isSameCatalogProduct(existing, row))) {
+        if (
+          sameTitleRows.some((existing) => isSameCatalogProduct(existing, row))
+        ) {
           throw new ConflictException(
             'A product with the same name and details already exists in the central catalog.',
           );
         }
       }
       await tx.save(row);
-      if(row.stock!==previousStock || !id) await event(tx,id?'ADJUSTMENT':'RECEIPT',{catalogId:row.id,qty:row.stock-previousStock,before:previousStock,after:row.stock,reason:'Catalogue inventory update'});
-      if(row.wholesale!==previousWholesale) await event(tx,'PRICE',{catalogId:row.id,before:previousWholesale,after:row.wholesale,reason:'Catalogue price update'});
+      if (row.stock !== previousStock || !id)
+        await event(tx, id ? 'ADJUSTMENT' : 'RECEIPT', {
+          catalogId: row.id,
+          qty: row.stock - previousStock,
+          before: previousStock,
+          after: row.stock,
+          reason: 'Catalogue inventory update',
+        });
+      if (row.wholesale !== previousWholesale)
+        await event(tx, 'PRICE', {
+          catalogId: row.id,
+          before: previousWholesale,
+          after: row.wholesale,
+          reason: 'Catalogue price update',
+        });
       if (id) await syncCatalogStock(tx, row);
       else
         await tx.query(
@@ -181,30 +208,16 @@ export class CatalogService {
     };
   }
 
-  private async shopPlacements(id: string) {
-    return this.db.query(`
-      SELECT shop.id AS shopId, shop.name AS shopName,
-             p.name AS subVendorCustomTitle, p.unit_price AS subVendorSellingPrice,
-             p.status AS published, p.created_datetime AS addedAt, p.order_count AS salesCount
-      FROM products p JOIN shops shop ON shop.id = p.shopId AND shop.is_deleted = 0
-      WHERE p.catalog_product_id = ? AND p.is_deleted = 0
-      ORDER BY shop.name, shop.id
-    `, [id]);
-  }
-
-  async detail(id: string) {
-    const row = await this.db.manager.findOneBy(CatalogProduct, { id });
-    if (!row) throw new NotFoundException('Catalog product not found');
-    return { ...row, subVendorAdoptions: await this.shopPlacements(id) };
-  }
-
   async list(query: any, shop?: Shop, vendorId?: number, productId?: string) {
     const limit = Math.min(100, Math.max(1, Number(query.limit) || 24));
     const page = Math.max(1, Number(query.page) || 1);
     const qb = this.db.manager.createQueryBuilder(CatalogProduct, 'c');
     const vendor =
       shop && (await this.db.manager.findOneBy(Vendor, { id: vendorId }));
-    if (productId || query.productId) qb.andWhere('c.id = :productId', { productId: productId || query.productId });
+    if (productId || query.productId)
+      qb.andWhere('c.id = :productId', {
+        productId: productId || query.productId,
+      });
     if (query.q || query.search)
       qb.andWhere('c.title LIKE :q', {
         q: '%' + (query.q || query.search) + '%',
@@ -212,10 +225,12 @@ export class CatalogService {
     if (query.categoryId)
       qb.andWhere('c.categoryId = :id', { id: query.categoryId });
     if (query.stockStatus === 'IN_STOCK') qb.andWhere('c.stock > 20');
-    if (query.stockStatus === 'LOW_STOCK') qb.andWhere('c.stock BETWEEN 1 AND 20');
+    if (query.stockStatus === 'LOW_STOCK')
+      qb.andWhere('c.stock BETWEEN 1 AND 20');
     if (query.stockStatus === 'OUT_OF_STOCK') qb.andWhere('c.stock = 0');
     if (!shop && query.status === 'DRAFT') qb.andWhere(`${masterStatus} = '0'`);
-    if (!shop && query.status === 'ACTIVE') qb.andWhere(`${masterStatus} <> '0'`);
+    if (!shop && query.status === 'ACTIVE')
+      qb.andWhere(`${masterStatus} <> '0'`);
     if (query.newOnly === 'true' && vendor?.catalog_previous_login)
       qb.andWhere('c.createdAt > :since', {
         since: vendor.catalog_previous_login,
@@ -239,11 +254,18 @@ export class CatalogService {
     if (query.sort === 'titleAsc') qb.addOrderBy('c.title', 'ASC');
     if (!shop && query.sort === 'MOST_ADOPTED') {
       qb.addSelect(
-        (subquery) => subquery
-          .select('COUNT(DISTINCT listingShop.id)')
-          .from(Product, 'listing')
-          .innerJoin('listing.shop', 'listingShop', 'listingShop.is_deleted = 0')
-          .where('listing.catalog_product_id = c.id AND listing.is_deleted = 0'),
+        (subquery) =>
+          subquery
+            .select('COUNT(DISTINCT listingShop.id)')
+            .from(Product, 'listing')
+            .innerJoin(
+              'listing.shop',
+              'listingShop',
+              'listingShop.is_deleted = 0',
+            )
+            .where(
+              'listing.catalog_product_id = c.id AND listing.is_deleted = 0',
+            ),
         'shop_count',
       ).addOrderBy('shop_count', 'DESC');
     }
@@ -253,25 +275,37 @@ export class CatalogService {
       .skip((page - 1) * limit)
       .take(limit)
       .getManyAndCount();
-    const counts = !shop && rows.length
-      ? await this.db.manager.createQueryBuilder(Product, 'listing')
-          .innerJoin('listing.shop', 'shop', 'shop.is_deleted = 0')
-          .select('listing.catalog_product_id', 'sourceId')
-          .addSelect('COUNT(DISTINCT shop.id)', 'shopCount')
-          .where('listing.catalog_product_id IN (:...ids)', { ids: rows.map(row => row.id) })
-          .andWhere('listing.is_deleted = 0')
-          .groupBy('listing.catalog_product_id')
-          .getRawMany()
-      : [];
-    const shopCounts = new Map(counts.map(count => [count.sourceId, Number(count.shopCount)]));
+    const counts =
+      !shop && rows.length
+        ? await this.db.manager
+            .createQueryBuilder(Product, 'listing')
+            .innerJoin('listing.shop', 'shop', 'shop.is_deleted = 0')
+            .select('listing.catalog_product_id', 'sourceId')
+            .addSelect('COUNT(DISTINCT shop.id)', 'shopCount')
+            .where('listing.catalog_product_id IN (:...ids)', {
+              ids: rows.map((row) => row.id),
+            })
+            .andWhere('listing.is_deleted = 0')
+            .groupBy('listing.catalog_product_id')
+            .getRawMany()
+        : [];
+    const shopCounts = new Map(
+      counts.map((count) => [count.sourceId, Number(count.shopCount)]),
+    );
     const listings =
       shop && rows.length
-        ? await this.db.manager.createQueryBuilder(Product, 'listing')
+        ? await this.db.manager
+            .createQueryBuilder(Product, 'listing')
             .addSelect('listing.catalog_details')
             .leftJoinAndSelect('listing.image', 'photo')
-            .where('listing.catalog_product_id IN (:...ids)', { ids: rows.map(row => row.id) })
-            .andWhere('listing.shopId = :shopId AND listing.is_deleted = 0', { shopId: shop.id })
-            .orderBy('photo.id', 'ASC').getMany()
+            .where('listing.catalog_product_id IN (:...ids)', {
+              ids: rows.map((row) => row.id),
+            })
+            .andWhere('listing.shopId = :shopId AND listing.is_deleted = 0', {
+              shopId: shop.id,
+            })
+            .orderBy('photo.id', 'ASC')
+            .getMany()
         : [];
     const bySource = new Map(
       listings.map((product) => [product.catalog_product_id, product]),
@@ -282,11 +316,14 @@ export class CatalogService {
         ...row,
         ...(!shop && { shopCount: shopCounts.get(row.id) ?? 0 }),
         details: listing ? listing.catalog_details : row.details,
-        shortDescription: listing?.short_description ?? row.shortDescription ?? row.description,
+        shortDescription:
+          listing?.short_description ?? row.shortDescription ?? row.description,
         suggestedRetail: row.retail,
         title: listing?.name ?? row.title,
         description: listing?.description ?? row.description,
-        videoUrl: listing?.video_url ?? (row.details?.link || row.details?.youtubeLink || ''),
+        videoUrl:
+          listing?.video_url ??
+          (row.details?.link || row.details?.youtubeLink || ''),
         listingId: listing?.id,
         sellingPrice: listing?.unit_price ?? row.retail,
         published: listing?.status === 1,
@@ -302,6 +339,12 @@ export class CatalogService {
       };
     });
     return { items, total };
+  }
+
+  async detail(id: string) {
+    const row = await this.db.manager.findOneBy(CatalogProduct, { id });
+    if (!row) throw new NotFoundException('Catalog product not found');
+    return { ...row, subVendorAdoptions: await this.shopPlacements(id) };
   }
 
   async publish(shop: Shop, id: string, body: any) {
@@ -326,8 +369,17 @@ export class CatalogService {
         relations: ['image'],
       });
       const creating = !listing;
-      if (creating || listing.is_deleted || (body.published && !listing.status)) {
-        await checkStoreCapacity(tx, shop.id, 'product_limit', creating || listing.is_deleted ? 1 : 0);
+      if (
+        creating ||
+        listing.is_deleted ||
+        (body.published && !listing.status)
+      ) {
+        await checkStoreCapacity(
+          tx,
+          shop.id,
+          'product_limit',
+          creating || listing.is_deleted ? 1 : 0,
+        );
       }
       if (!listing) {
         if (String(source.details?.status) === '0')
@@ -337,7 +389,6 @@ export class CatalogService {
           id: uuid,
           catalog_product_id: id,
           shop,
-          product_type: { id: Number(source.details?.productType || 2) },
           category: source.categoryId ? { id: source.categoryId } : null,
           slug: 'product-' + uuid,
           name: source.title,
@@ -372,23 +423,41 @@ export class CatalogService {
         });
         if (source.details) {
           const d = source.details;
-          const relation = option => option?.value ? { id: Number(option.value) } : null;
+          const relation = (option) =>
+            option?.value ? { id: Number(option.value) } : null;
           Object.assign(listing, {
-            sub_category: relation(d.subCategory), sub_sub_category: relation(d.subSubCategory),
-            sub_sub_sub_category: relation(d.subSubSubCategory), brand: relation(d.brand),
-            unit: d.unit, sku: d.productSKU, search_tag: d.searchtags?.join(',') || '',
-            price_currency: d.price_currency || null, minimum_order_qty: Number(d.MinimumOrderQty || 1),
-            discount_type: d.DiscountType || 'NONE', discount: Number(d.DiscountAmount || 0),
-            tax: Number(d.TaxAmount || 0), tax_type: 'PERCENT', tax_model: d.TaxCalculation || 'INCLUDE',
-            is_multiply_qty: Boolean(d.shippingCostMultiply), free_shipping: Boolean(d.freeShipping),
-            shipping_cost: Number(d.ShippingCost || 0), shipping_days: Number(d.ShippingDays || 0),
-            is_shipping_available: d.ShippingMethod?.includes('ShippingAvailable') ?? true,
-            is_pickup_available: d.ShippingMethod?.includes('PickupAvailable') ?? true,
-            is_processing_fee: Boolean(d.processingFeeEnabled), processing_fee: Number(d.processingFee || 0),
-            is_buy_enabled: d.enableBuyNow ?? true, is_show_stock: d.showStocks ?? true,
-            is_quotation_enabled: Boolean(d.enableQuotation), is_featured: d.FeatureProduct || 'N',
-            is_new_product: d.NewProductBadge || 'N', badge_label: d.BadgeLabel || null,
-            is_stock_clearance: d.ClearanceSale || 'N', video_provider: d.videoProvider || 'YOUTUBE',
+            sub_category: relation(d.subCategory),
+            sub_sub_category: relation(d.subSubCategory),
+            sub_sub_sub_category: relation(d.subSubSubCategory),
+            brand: relation(d.brand),
+            unit: d.unit,
+            sku: d.productSKU,
+            search_tag: d.searchtags?.join(',') || '',
+            price_currency: d.price_currency || null,
+            minimum_order_qty: Number(d.MinimumOrderQty || 1),
+            discount_type: d.DiscountType || 'NONE',
+            discount: Number(d.DiscountAmount || 0),
+            tax: Number(d.TaxAmount || 0),
+            tax_type: 'PERCENT',
+            tax_model: d.TaxCalculation || 'INCLUDE',
+            is_multiply_qty: Boolean(d.shippingCostMultiply),
+            free_shipping: Boolean(d.freeShipping),
+            shipping_cost: Number(d.ShippingCost || 0),
+            shipping_days: Number(d.ShippingDays || 0),
+            is_shipping_available:
+              d.ShippingMethod?.includes('ShippingAvailable') ?? true,
+            is_pickup_available:
+              d.ShippingMethod?.includes('PickupAvailable') ?? true,
+            is_processing_fee: Boolean(d.processingFeeEnabled),
+            processing_fee: Number(d.processingFee || 0),
+            is_buy_enabled: d.enableBuyNow ?? true,
+            is_show_stock: d.showStocks ?? true,
+            is_quotation_enabled: Boolean(d.enableQuotation),
+            is_featured: d.FeatureProduct || 'N',
+            is_new_product: d.NewProductBadge || 'N',
+            badge_label: d.BadgeLabel || null,
+            is_stock_clearance: d.ClearanceSale || 'N',
+            video_provider: d.videoProvider || 'YOUTUBE',
             video_url: d.link || d.youtubeLink || '',
           });
         }
@@ -398,7 +467,8 @@ export class CatalogService {
       if (typeof listing.description !== 'string')
         throw new BadRequestException('Invalid description');
       if (body.shortDescription !== undefined) {
-        if (typeof body.shortDescription !== 'string') throw new BadRequestException('Invalid short description');
+        if (typeof body.shortDescription !== 'string')
+          throw new BadRequestException('Invalid short description');
         listing.short_description = body.shortDescription;
       }
       if (body.videoUrl !== undefined) {
@@ -418,8 +488,15 @@ export class CatalogService {
       if (photos) listing.thumbnail = photos[0] ?? '';
       await tx.save(listing);
       if (creating && source.details?.specifications) {
-        const specs = source.details.specifications.filter(s => s.specification && s.details)
-          .map(s => tx.create(ProductSpecification, { product: listing, name: s.specification, value: s.details }));
+        const specs = source.details.specifications
+          .filter((s) => s.specification && s.details)
+          .map((s) =>
+            tx.create(ProductSpecification, {
+              product: listing,
+              name: s.specification,
+              value: s.details,
+            }),
+          );
         await tx.save(ProductSpecification, specs);
       }
       if (photos) {
@@ -447,6 +524,20 @@ export class CatalogService {
     });
   }
 
+  private async shopPlacements(id: string) {
+    return this.db.query(
+      `
+      SELECT shop.id AS shopId, shop.name AS shopName,
+             p.name AS subVendorCustomTitle, p.unit_price AS subVendorSellingPrice,
+             p.status AS published, p.created_datetime AS addedAt, p.order_count AS salesCount
+      FROM products p JOIN shops shop ON shop.id = p.shopId AND shop.is_deleted = 0
+      WHERE p.catalog_product_id = ? AND p.is_deleted = 0
+      ORDER BY shop.name, shop.id
+    `,
+      [id],
+    );
+  }
+
   private async createVariants(
     tx: EntityManager,
     listing: Product,
@@ -454,24 +545,52 @@ export class CatalogService {
   ) {
     const groups: AttributeValue[][] = [];
     for (const group of source.details?.attributeValues || []) {
-      const attribute = await tx.findOneByOrFail(Attribute, { id: Number(group.attributeId) });
-      const values = group.values.map(value => tx.create(AttributeValue, { product: listing, attribute, value }));
+      const attribute = await tx.findOneByOrFail(Attribute, {
+        id: Number(group.attributeId),
+      });
+      const values = group.values.map((value) =>
+        tx.create(AttributeValue, { product: listing, attribute, value }),
+      );
       groups.push(await tx.save(AttributeValue, values));
     }
     const valuesByVariation = new Map<string, AttributeValue[]>();
     if (groups.length) {
       let combinations: AttributeValue[][] = [[]];
-      for (const group of groups) combinations = combinations.flatMap(prefix => group.map(value => [...prefix, value]));
-      for (const combination of combinations) valuesByVariation.set(combination.map(v => v.value).join('-'), combination);
+      for (const group of groups)
+        combinations = combinations.flatMap((prefix) =>
+          group.map((value) => [...prefix, value]),
+        );
+      for (const combination of combinations)
+        valuesByVariation.set(
+          combination.map((v) => v.value).join('-'),
+          combination,
+        );
     }
-    const fallback = groups.length ? null : await tx.findOneBy(Attribute, { name: 'Variant', is_deleted: false }) ??
-      await tx.save(tx.create(Attribute, { name: 'Variant' }));
+    const fallback = groups.length
+      ? null
+      : ((await tx.findOneBy(Attribute, {
+          name: 'Variant',
+          is_deleted: false,
+        })) ?? (await tx.save(tx.create(Attribute, { name: 'Variant' }))));
     for (const variant of source.variants) {
       const values = fallback
-        ? [await tx.save(tx.create(AttributeValue, { product: listing, attribute: fallback, value: variant.name }))]
+        ? [
+            await tx.save(
+              tx.create(AttributeValue, {
+                product: listing,
+                attribute: fallback,
+                value: variant.name,
+              }),
+            ),
+          ]
         : valuesByVariation.get(variant.name);
-      if (!values) throw new BadRequestException('Variant does not match its product attributes');
-      const combination = source.details?.combinations?.find(row => row.attributeVariation === variant.name);
+      if (!values)
+        throw new BadRequestException(
+          'Variant does not match its product attributes',
+        );
+      const combination = source.details?.combinations?.find(
+        (row) => row.attributeVariation === variant.name,
+      );
       await tx.save(
         tx.create(ProductAttributeCombination, {
           product: listing,
