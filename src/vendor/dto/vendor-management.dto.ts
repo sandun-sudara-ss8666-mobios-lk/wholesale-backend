@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayNotEmpty, IsArray, IsEmail, IsIn, IsInt, IsNotEmpty,
+  IsEmail, IsIn, IsInt, IsNotEmpty,
   IsOptional, IsString, Matches, Max, MaxLength, Min,
 } from 'class-validator';
 
@@ -57,36 +57,4 @@ export class VendorDirectoryExport extends VendorDirectoryQuery {
   @MaxLength(1200)
   @Matches(/^\d+(,\d+){0,99}$/)
   ids?: string;
-}
-
-export class VendorImportRow extends VendorDirectoryContact {
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(255)
-  shop_name: string;
-
-  @Matches(/^[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/)
-  slug: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(255)
-  address_line1?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(255)
-  city?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(255)
-  district?: string;
-}
-
-export class VendorImportDto {
-  @IsArray()
-  @ArrayNotEmpty()
-  @ArrayMaxSize(100)
-  rows: unknown[];
 }

@@ -1,15 +1,11 @@
 import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { plainToInstance } from 'class-transformer';
-import { validate } from 'class-validator';
-import { randomBytes } from 'node:crypto';
 import { Response } from 'express';
 import { Brackets, Repository, SelectQueryBuilder } from 'typeorm';
 import { ExcelExportHelper } from '../common/helpers/common.helper';
 import { Product } from '../product/entities/product.entity';
 import { CatalogProduct } from '../wholesale/catalog.entity';
-import { VendorDirectoryContact, VendorDirectoryExport, VendorDirectoryQuery, VendorImportRow } from './dto/vendor-management.dto';
-import { RegisterVendorDto } from './dto/register-vendor.dto';
+import { VendorDirectoryContact, VendorDirectoryExport, VendorDirectoryQuery } from './dto/vendor-management.dto';
 import { Vendor } from './entities/vendor.entity';
 import { ShopCertificateService } from './shop-certificate.service';
 import { VendorService } from './vendor.service';
@@ -205,35 +201,5 @@ export class VendorManagementService {
       { header: 'Registered', key: 'registeredAt' },
       { header: 'Last Login', key: 'lastActivity' },
     ], 'sellers', res);
-  }
-
-  async importSellers(rows: unknown[]) {
-    const results: { row: number; id?: number; error?: string }[] = [];
-    for (const [index, input] of rows.entries()) {
-      const row = index + 2;
-      if (!input || typeof input !== 'object' || Array.isArray(input)) {
-        results.push({ row, error: 'Enter seller details.' });
-        continue;
-      }
-      const fields = Object.fromEntries(Object.entries(input).map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value]));
-      const seller = plainToInstance(VendorImportRow, fields);
-      const errors = await validate(seller, { whitelist: true });
-      if (errors.length) {
-        results.push({ row, error: errors.flatMap(({ constraints }) => Object.values(constraints ?? {})).join(' ') });
-        continue;
-      }
-      try {
-        const input = Object.assign(new RegisterVendorDto(), seller, {
-          shop_contact: seller.phone,
-          password: randomBytes(32).toString('base64url'),
-          is_admin: 'Y',
-        });
-        const created = await this.vendorService.createVendor(input, false, 'super-admin');
-        results.push({ row, id: created.id });
-      } catch (error) {
-        results.push({ row, error: error instanceof HttpException ? error.message : 'Could not create the seller. Check whether the email, mobile, or subdomain is already in use.' });
-      }
-    }
-    return { results };
   }
 }

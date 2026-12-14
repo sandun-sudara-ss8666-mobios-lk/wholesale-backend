@@ -1,7 +1,7 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseIntPipe, Patch, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { AdminJwtGuard } from '../auth/guards/admin-jwt.guard';
-import { VendorDirectoryContact, VendorDirectoryExport, VendorDirectoryQuery, VendorImportDto } from './dto/vendor-management.dto';
+import { VendorDirectoryContact, VendorDirectoryExport, VendorDirectoryQuery } from './dto/vendor-management.dto';
 import { VendorManagementService } from './vendor-management.service';
 import { VendorService } from './vendor.service';
 
@@ -23,12 +23,6 @@ export class VendorManagementController {
   export(@Req() req: Request, @Query() filters: VendorDirectoryExport, @Res() res: Response) {
     this.vendors.assertSuperAdmin(req.user);
     return this.management.export(filters, res);
-  }
-
-  @Post('import')
-  importSellers(@Req() req: Request, @Body() input: VendorImportDto) {
-    this.vendors.assertSuperAdmin(req.user);
-    return this.management.importSellers(input.rows);
   }
 
   @Get(':id')
