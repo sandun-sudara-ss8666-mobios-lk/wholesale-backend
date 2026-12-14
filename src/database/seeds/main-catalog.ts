@@ -11,6 +11,7 @@ import { SubscriptionPlan } from '../../subscription-plan/entities/subscription-
 import { FeatureValueType, SubscriptionFeature } from '../../subscription-plan/entities/subscription-feature.entity';
 import { SubscriptionPlanFeature } from '../../subscription-plan/entities/subscription-plan-feature.entity';
 import { Product } from '../../product/entities/product.entity';
+import { Template } from '../../template/entities/template.entity';
 import * as bcrypt from 'bcrypt';
 
 const assortment = [
@@ -33,6 +34,13 @@ const assortment = [
 ];
 
 const testPassword = 'TestOnly#2026';
+const templates = [
+  { code: '1', name: 'CLASSIC MARKETPLACE', image: 'none-1791525335536-template03.png', description: 'Clean and vibrant retail layout optimized for fast conversions.' },
+  { code: '2', name: 'MIDNIGHT LUXURY', image: 'none-1791526440971-screencapture-sasa-localhost-3000-2026-10-09-11_43_22.png', description: 'Sleek dark mode styling tailored for premium and luxury brands.' },
+  { code: '3', name: 'DYNAMIC COMMERCE', image: 'none-1791525365854-Screenshot 2026-10-09 112117.png', description: 'Bold warm tones crafted for high-engagement product promotions.' },
+  { code: '4', name: 'MODERN GLASSMORPHIC', image: 'none-1791525344697-screencapture-dev-shopadmin-bizbuddy-lk-template-theme-4-edit-template-2026-10-09-11_23_10.png', description: 'State-of-the-art SaaS & storefront aesthetic with refined gradients.' },
+  { code: '5', name: 'MINIMALIST EDITORIAL', image: 'none-1791526646984-screencapture-localhost-5175-template-theme-5-edit-template-2026-10-09-11_46_30.png', description: 'High-end editorial hero with floating product showcases and warm luxury palette.' },
+];
 const accounts = [
   { key: 'one', first: 'Asha', last: 'Perera', shop: 'Asha Home Goods', slug: 'seed-asha-home-goods', email: 'vendor.asha@example.test', phone: '+94770001001' },
   { key: 'two', first: 'Nimal', last: 'Silva', shop: 'Nimal Desk Supply', slug: 'seed-nimal-desk-supply', email: 'vendor.nimal@example.test', phone: '+94770001002' },
@@ -67,7 +75,17 @@ async function seed() {
         is_quotation_management: 'Y' as any,
       }));
     }
-    // Step 2: establish the default subscription and its catalog capacity before vendors.
+    // Step 2: create or update storefront templates before shops are created.
+    for (const template of templates) {
+      let row = await tx.findOneBy(Template, { template_code: template.code });
+      if (!row) row = tx.create(Template, { template_code: template.code });
+      Object.assign(row, {
+        name: template.name, image: template.image,
+        description: template.description, isActive: true,
+      });
+      await tx.save(Template, row);
+    }
+    // Step 3: establish the default subscription and its catalog capacity before vendors.
     const featureDefinitions = [
       ['product_limit', 'Product Count', FeatureValueType.INTEGER],
       ['banner_limit', 'Banner Count', FeatureValueType.INTEGER],
@@ -121,7 +139,7 @@ async function seed() {
       }
       vendors.push(vendor);
     }
-    // Step 3: create the shared catalog taxonomy before products.
+    // Step 5: create the shared catalog taxonomy before products.
     let insertedCatalog = 0;
       const now = Date.now();
       const day = 86400000;
@@ -157,7 +175,7 @@ async function seed() {
           }
         }
       }
-    // Step 4: leave the first shop empty, add drafts to the second, and published items to the third.
+    // Step 6: leave the first shop empty, add drafts to the second, and published items to the third.
     const catalogRows = await tx.find(CatalogProduct, { order: { createdAt: 'DESC' }, take: 6 });
     const listingCounts = [0, 0, 0];
     for (const row of catalogRows.slice(0, 2)) {
@@ -169,7 +187,7 @@ async function seed() {
       listingCounts[2]++;
     }
     console.log('Seed stages complete.');
-    console.log('Created or reused 1 account manager and 3 active vendors with shops.');
+    console.log('Created or reused 1 account manager, 3 active vendors with shops, and 5 active templates.');
     console.log('Added ' + insertedCatalog + ' catalog products. Listings by shop: empty=' + listingCounts[0] + ', draft=' + listingCounts[1] + ', published=' + listingCounts[2] + '.');
     console.log('Test login password for all four accounts: ' + testPassword);
     console.log('Account manager: ' + managerEmail);
