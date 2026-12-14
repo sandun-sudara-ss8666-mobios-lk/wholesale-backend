@@ -5,10 +5,9 @@ import { Brackets, Repository, SelectQueryBuilder } from 'typeorm';
 import { ExcelExportHelper } from '../common/helpers/common.helper';
 import { Product } from '../product/entities/product.entity';
 import { CatalogProduct } from '../wholesale/catalog.entity';
-import { VendorDirectoryContact, VendorDirectoryExport, VendorDirectoryQuery } from './dto/vendor-management.dto';
+import { VendorDirectoryExport, VendorDirectoryQuery } from './dto/vendor-management.dto';
 import { Vendor } from './entities/vendor.entity';
 import { ShopCertificateService } from './shop-certificate.service';
-import { VendorService } from './vendor.service';
 
 export interface DirectorySeller {
   id: number;
@@ -30,7 +29,6 @@ export class VendorManagementService {
   constructor(
     @InjectRepository(Vendor) private readonly vendors: Repository<Vendor>,
     @InjectRepository(Product) private readonly products: Repository<Product>,
-    private readonly vendorService: VendorService,
     private readonly certificates: ShopCertificateService,
   ) {}
 
@@ -171,13 +169,6 @@ export class VendorManagementService {
       catalogueUrl,
       listings: listings.map((listing) => ({ ...listing, published: Number(listing.published) === 1 })),
     };
-  }
-
-  async edit(id: number, contact: VendorDirectoryContact) {
-    const seller = await this.vendors.existsBy({ id, is_deleted: false });
-    if (!seller) throw new NotFoundException('Vendor not found.');
-    const { f_name, l_name, phone, email } = contact;
-    await this.vendorService.updateVendorDetails({ id, f_name, l_name, email, phone });
   }
 
   async export(filters: VendorDirectoryExport, res: Response) {
