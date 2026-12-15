@@ -27,6 +27,7 @@ import { getToken, refreshTokenGAS } from 'src/common/helpers/gas.helper';
 @Injectable()
 export class AuthService {
   async checkAccount(data: {
+    checkout?: boolean;
     email: string;
     name?: string;
     phone?: string;
@@ -41,6 +42,15 @@ export class AuthService {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
+
+    if (data.checkout) {
+      const registered = Boolean(await this.userService.findRegisteredCheckoutUser(normalizedEmail));
+      return {
+        is_user_account: registered,
+        is_guest_account: !registered,
+        guest_token: this.userGuestService.checkoutToken(normalizedEmail, registered),
+      };
+    }
 
     // 1. Check if registered user account exists
     const existingUser = await this.userService.findUserByEmail(normalizedEmail);

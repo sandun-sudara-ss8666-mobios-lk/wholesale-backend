@@ -27,6 +27,8 @@ import { UpdateOrderDto } from './dto/update-order.dto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, EntityManager, In, Repository } from 'typeorm';
 import { CartProduct } from '../cart/entities/cart-product.entity';
+import { ShippingAddress } from '../shipping-address/entities/shipping-address.entity';
+import { BillingAddress } from '../billing-address/entities/billing-address.entity';
 import { ShippingAddressService } from '../shipping-address/shipping-address.service';
 import { BillingAddressService } from '../billing-address/billing-address.service';
 import { CreateShippingAddressDto } from '../shipping-address/dto/create-shipping-address.dto';
@@ -87,7 +89,8 @@ export class OrdersService {
 
   async create(createOrderDto: CreateOrderDto, user: any) {
     // ── 1. Determine Actor (User vs Guest) ──────────────────────────────────
-    const isGuest = user?.role === 'guest_user';
+    const checkoutGuest = user?.role === 'order_guest';
+    const isGuest = checkoutGuest || user?.role === 'guest_user';
     const effectiveUserId = Number(
       user?.id ??
         user?.user_id ??
@@ -106,13 +109,16 @@ export class OrdersService {
 
     // ── 3. Fetch or Provision User Entity ───────────────────────────────────
     let userEntity: User | null = null;
-    if (effectiveUserId && !isNaN(effectiveUserId)) {
+    if (!checkoutGuest && effectiveUserId && !isNaN(effectiveUserId)) {
       userEntity = await this.userRepository.findOne({
         where: { id: effectiveUserId },
       });
     }
 
-    if (!userEntity && isGuest) {
+    if (isGuest && userEntity && userEntity.user_type !== USER_TYPE.GUEST) {
+      throw new UnauthorizedException('Please check the email again to continue as a guest.');
+    }
+    if (!checkoutGuest && !userEntity && isGuest) {
       const guestEmail = this.normalizeEmail(createOrderDto.billing?.email);
       if (guestEmail) {
         userEntity = await this.userRepository.findOne({
@@ -133,26 +139,18 @@ export class OrdersService {
       }
     }
 
-    if (isGuest && !userEntity) {
+    if (!checkoutGuest && isGuest && !userEntity) {
       throw new BadRequestException('Guest user not found for checkout');
     }
 
     // ── 5. Address Creation & Address Saving ────────────────────────────────
-    let shippingAddress = null;
-    let billingAddress = null;
-
-    if (isDeliver) {
-      this.validateCheckoutAddresses(createOrderDto, isDeliver);
-      shippingAddress = await this.shippingService.addShipping(
-        createOrderDto.shipping,
-      );
-      billingAddress = await this.billingService.addBilling(
-        createOrderDto.billing,
-      );
+    if (checkoutGuest && this.normalizeEmail(createOrderDto.shipping?.email ?? createOrderDto.billing?.email) !== user.email) {
+      throw new BadRequestException('Checkout email changed. Please review the order.');
     }
+    if (isDeliver) this.validateCheckoutAddresses(createOrderDto, true);
 
     if (
-      isDeliver &&
+      !checkoutGuest && isDeliver &&
       (createOrderDto.is_address_save === 'Y' ||
         createOrderDto.is_address_save === 'true')
     ) {
@@ -186,14 +184,7 @@ export class OrdersService {
       ? ACCOUNT_STATUS.NONE
       : ACCOUNT_STATUS.ACTIVE;
 
-    if (isGuest && userEntity) {
-      const guestCustomerResult = await this.handleGuestCustomer(
-        userEntity,
-        createOrderDto.create_account,
-      );
-      linkedUser = guestCustomerResult.linkedUser;
-      accountStatus = guestCustomerResult.accountStatus;
-    }
+    let generatedPassword: string | undefined;
 
     // ── 7. Initialize Order Entity ──────────────────────────────────────────
     const confirmationToken = isGuest ? crypto.randomUUID() : null;
@@ -210,8 +201,6 @@ export class OrdersService {
         });
 
     const orders = new Orders();
-    orders.shippingAddress = shippingAddress;
-    orders.billingAddress = billingAddress;
     orders.shipping_method = createOrderDto.shipping_method ?? 'DELIVERY';
     orders.status = ORDER_STATUS.PENDING;
     orders.payment_status = PAYMENT_STATUS.PENDING;
@@ -235,13 +224,43 @@ export class OrdersService {
             quote,
           });
         }
+        if (checkoutGuest) {
+          const matches = await manager.find(User, {
+            where: { email: user.email, is_deleted: false },
+            lock: { mode: 'pessimistic_write' },
+          });
+          const receiptOnly = user.registered || matches.some(row => row.user_type !== USER_TYPE.GUEST);
+          linkedUser = receiptOnly ? null : matches[0] ?? await manager.save(User, manager.create(User, {
+            email: user.email,
+            name: createOrderDto.shipping?.contact_name ?? createOrderDto.billing.contact_name,
+            phone: createOrderDto.shipping?.contact_phone ?? createOrderDto.billing.contact_phone,
+            user_type: USER_TYPE.GUEST, status: STATUS.ACTIVE, is_active: true,
+          }));
+        }
+        if (isGuest && linkedUser && createOrderDto.create_account) {
+          const shop = await manager.findOneOrFail(Shop, {
+            where: { id: quote.shop_id }, relations: ['vendor'],
+          });
+          linkedUser.vendor = shop.vendor;
+          const result = await this.handleGuestCustomer(linkedUser, createOrderDto.create_account, manager);
+          linkedUser = result.linkedUser;
+          accountStatus = result.accountStatus;
+          generatedPassword = result.password;
+        }
+        if (isDeliver) {
+          orders.shippingAddress = await manager.save(ShippingAddress, manager.create(ShippingAddress, createOrderDto.shipping));
+        }
+        if (isDeliver || createOrderDto.billing?.address) {
+          orders.billingAddress = await manager.save(BillingAddress, manager.create(BillingAddress, createOrderDto.billing));
+        }
+        orders.user = linkedUser;
         orders.shop = { id: quote.shop_id } as Shop;
         orders.currency = quote.currency;
         const ordersSaved = await manager.save(Orders, orders);
         await this.processOrderItems(
           await this.resolveProductsToOrder(createOrderDto),
           ordersSaved,
-          linkedUser?.id ?? null,
+          checkoutGuest ? null : linkedUser?.id ?? null,
           createOrderDto.checkout_source ?? CHECKOUT_SOURCE.BUY_NOW,
           isDeliver,
           auditActor,
@@ -278,6 +297,16 @@ export class OrdersService {
         return { finalOrder: ordersSaved, payment_id: savedPayment.id };
       });
 
+    let credentialsSent = false;
+    if (generatedPassword && linkedUser) {
+      try {
+        await this.mailService.sendAccountCredentialsEmail(linkedUser, generatedPassword);
+        credentialsSent = true;
+      } catch {
+        this.logger.error('Could not deliver checkout account credentials');
+      }
+    }
+
     try {
       await this.notifyOrderPlaced(finalOrder, createOrderDto);
     } catch (error) {
@@ -293,6 +322,7 @@ export class OrdersService {
       confirmation_token: confirmationToken,
       account: {
         status: accountStatus,
+        credentials_sent: credentialsSent,
       },
       payment_id,
       gatewayUrl: null,
@@ -1202,7 +1232,7 @@ export class OrdersService {
 
   public buildCustomerOrderEmail(order: Orders): string {
     const currency = order.currency || 'LKR';
-    const customerName = order.user?.f_name ?? order.user?.name ?? 'Customer';
+    const customerName = order.shippingAddress?.contact_name ?? order.billingAddress?.contact_name ?? order.user?.name ?? 'Customer';
     const orderId = order.order_id;
     const orderDate = new Date(order.created_datetime).toLocaleDateString(
       'en-US',
@@ -1229,17 +1259,17 @@ export class OrdersService {
           const productImage = op.product?.thumbnail || '';
           const variation = op.productAttributeCombination?.variation || '';
           const quantity = op.qty;
-          const price = op.purchase_price;
+          const price = Number(op.purchase_price);
 
           // Calculate line totals
           const lineTax = (op.tax_amount || 0) * quantity;
           const lineDiscount =
             (op.discount_amount || 0) * quantity +
-            (op.order_discount_amount || 0);
+            Number(op.order_discount_amount || 0);
           const lineShipping =
             op.is_shipping_multiply_qty === true
               ? (op.shipping_cost || 0) * quantity
-              : op.shipping_cost || 0;
+              : Number(op.shipping_cost || 0);
 
           subtotal += price * quantity;
           totalTax += lineTax;
@@ -1296,10 +1326,8 @@ export class OrdersService {
         Processing fees:    ${currency} ${totalProcessing.toFixed(2)}
         Discount:          -${currency} ${totalDiscount.toFixed(2)}
         ─────────────────────────────────────────────────
-        Total:              ${currency} ${order.total.toFixed(2)}
+        Total:              ${currency} ${Number(order.total).toFixed(2)}
         ${shippingInfo}
-
-        You can track your order status by logging into your account on shop.bizbuddy.lk
 
         If you have any questions about your order, please don't hesitate to contact our customer support team.
 
@@ -1618,8 +1646,9 @@ export class OrdersService {
 
   private async handleGuestCustomer(
     guestUser: User,
-    createAccount?: boolean,
-  ): Promise<{ linkedUser: User | null; accountStatus: string }> {
+    createAccount: boolean,
+    manager: EntityManager,
+  ): Promise<{ linkedUser: User | null; accountStatus: string; password?: string }> {
     const shouldCreateAccount =
       createAccount === true || String(createAccount).toLowerCase() === 'true';
 
@@ -1629,7 +1658,6 @@ export class OrdersService {
 
     const accountEmail = this.normalizeEmail(guestUser.email);
     const accountName = guestUser.name || 'Customer';
-    const accountPhone = guestUser.phone || '';
 
     if (!accountEmail) {
       throw new BadRequestException(
@@ -1653,19 +1681,9 @@ export class OrdersService {
     guestUser.password = hashedPassword;
     guestUser.status = STATUS.ACTIVE;
     guestUser.is_active = true;
-    const savedUser = await this.userRepository.save(guestUser);
+    const savedUser = await manager.save(User, guestUser);
 
-    try {
-      await this.mailService.sendSystemEmail(
-        { email: accountEmail, name: accountName },
-        'Activate Your Account',
-        `Hi ${accountName},\n\nYour order was placed successfully. Click the link below to activate your account.\n\nPlease contact support to set your password.\n\nThank you!`,
-      );
-    } catch (err) {
-      this.logger.error('Account activation email failed', err);
-    }
-
-    return { linkedUser: savedUser, accountStatus: ACCOUNT_STATUS.ACTIVE };
+    return { linkedUser: savedUser, accountStatus: ACCOUNT_STATUS.ACTIVE, password: tempPassword };
   }
 
   // ─── Post-order confirmation and COD payment ───────────────
@@ -1674,7 +1692,8 @@ export class OrdersService {
     dto: CreateOrderDto,
   ): Promise<void> {
     // 2. Customer Confirmation Email (for CASH orders)
-    if (dto.billing?.email && dto.payment_method === PAYMENT_METHOD.CASH) {
+    const recipient = dto.shipping?.email ? dto.shipping : dto.billing;
+    if (recipient?.email && dto.payment_method === PAYMENT_METHOD.CASH) {
       const freshForEmail = await this.ordersRepository.findOne({
         where: { id: finalOrder.id },
         relations: [
@@ -1688,12 +1707,11 @@ export class OrdersService {
       });
       if (freshForEmail) {
         try {
-          await this.mailService.sendSystemEmail(
+          await this.mailService.sendOrderSummaryEmail(
             {
-              email: dto.billing.email,
+              email: recipient.email,
               name:
-                dto.billing.contact_name ??
-                dto.shipping?.contact_name ??
+                recipient.contact_name ??
                 'Customer',
             },
             "Order Confirmation – We've Received Your Order",

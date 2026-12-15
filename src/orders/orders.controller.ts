@@ -27,7 +27,7 @@ export class OrdersController {
   }
 
   @Post('create')
-  @Roles('admin', 'vendor', 'user', 'guest_user')
+  @Roles('admin', 'vendor', 'user', 'guest_user', 'order_guest')
   async create(@Body() createOrderDto: CreateOrderDto, @CurrentUser() user: any) {
     console.log(user);
     try {

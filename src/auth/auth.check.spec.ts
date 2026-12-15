@@ -97,6 +97,15 @@ describe('AuthService - checkAccount (POST /auth/check)', () => {
     });
   });
 
+  it('issues a checkout-only token without provisioning or changing a user', async () => {
+    mockUserService.findRegisteredCheckoutUser = jest.fn().mockResolvedValue({ id: 10 });
+    mockUserGuestService.checkoutToken = jest.fn().mockReturnValue('order-only');
+    const result = await authService.checkAccount({ email: ' USER@example.com ', checkout: true });
+    expect(result).toMatchObject({ is_user_account: true, guest_token: 'order-only' });
+    expect(mockUserGuestService.checkoutToken).toHaveBeenCalledWith('user@example.com', true);
+    expect(mockUserGuestService.createSession).not.toHaveBeenCalled();
+  });
+
   it('should throw BadRequestException if email is empty', async () => {
     await expect(authService.checkAccount({ email: '' })).rejects.toThrow(BadRequestException);
   });

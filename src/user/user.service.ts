@@ -210,6 +210,13 @@ export class UserService {
     return plainToInstance(User, user);
   }
 
+  async findRegisteredCheckoutUser(email: string) {
+    return this.userRepository.createQueryBuilder('user')
+      .where('user.email = :email AND user.user_type <> :guest AND user.is_deleted = false',
+        { email, guest: USER_TYPE.GUEST })
+      .getOne();
+  }
+
   async findUserByEmail(email: string): Promise<User> {
     return this.userRepository
       .createQueryBuilder('user')

@@ -34,6 +34,11 @@ export class UnifiedRolesGuard extends AuthGuard(['admin-jwt', 'vendor-gas', 'us
     // This will trigger JWT validation and then call handleRequest
     await super.canActivate(context);
 
+    if (context.switchToHttp().getRequest().user.role === 'order_guest' &&
+        !requiredRoles?.includes('order_guest')) {
+      throw new UnauthorizedException('Checkout token is restricted to order creation');
+    }
+
     // If no roles required, allow access after authentication
     if (!requiredRoles || requiredRoles.length === 0) {
       return true;
@@ -61,7 +66,7 @@ export class UnifiedRolesGuard extends AuthGuard(['admin-jwt', 'vendor-gas', 'us
     }
 
     // Verify the user has a valid role
-    if (!['admin', 'vendor', 'user', 'external_user', 'guest_user'].includes(user.role)) {
+    if (!['admin', 'vendor', 'user', 'external_user', 'guest_user', 'order_guest'].includes(user.role)) {
       throw new UnauthorizedException('Invalid user role');
     }
 
