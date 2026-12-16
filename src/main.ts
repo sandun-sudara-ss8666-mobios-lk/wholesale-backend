@@ -13,7 +13,7 @@ async function bootstrap() {
   app.useGlobalPipes(new ValidationPipe({ transform: true }));
   app.useGlobalInterceptors(new ClassSerializerInterceptor(app.get(Reflector)));
 
-  app.setGlobalPrefix('/api/v1');
+  app.setGlobalPrefix('/v1');
 
   await app.listen(process.env.PORT || 9001);
 }
