@@ -1,3 +1,4 @@
+import { orderCountColumns } from './order-counts';
 import { event, recordPosition } from '../catalogue-reports/ledger';
 import { ExchangeRateSet } from '../exchange-rates/exchange-rate-set.entity';
 import { allocateMoney, D, rateFor, roundMoney } from '../exchange-rates/money';
@@ -916,17 +917,7 @@ export class OrdersService {
       .leftJoin('shop.vendor', 'vendor')
       .leftJoin('vendor.sub_admin', 'sub_admin')
       .leftJoin('order.user', 'user');
-    query.select([
-      `COUNT(DISTINCT CASE WHEN order.status = 'PENDING' THEN order.id END) AS pendingCount`,
-      `COUNT(DISTINCT CASE WHEN order.status = 'PROCESSING' THEN order.id END) AS packagingCount`,
-      `COUNT(DISTINCT CASE WHEN order.status = 'DISPATCHED' THEN order.id END) AS outOfDeliveryCount`,
-      `COUNT(DISTINCT CASE WHEN order.status = 'FAILED_TO_DELIVER' THEN order.id END) AS failedToDeliverCount`,
-      `COUNT(DISTINCT CASE WHEN order.status = 'RETURNED' THEN order.id END) AS returnCount`,
-      `COUNT(DISTINCT CASE WHEN order.status = 'CANCELED' THEN order.id END) AS canceledCount`,
-      `COUNT(DISTINCT CASE WHEN order.status = 'DELIVERED' THEN order.id END) AS deliveredCount`,
-      `COUNT(DISTINCT CASE WHEN order.status = 'DELIVERED' THEN order.id END) AS completedCount`,
-      `COUNT(DISTINCT order.id) AS totalOrderCount`,
-    ]);
+    query.select(orderCountColumns);
 
     // Add filters
 
@@ -1026,11 +1017,20 @@ export class OrdersService {
         'Provide nonnegative monetary amounts with up to two decimals',
       );
     return this.ordersRepository.manager.transaction(async (manager) => {
-      await manager.findOneOrFail(Orders, {
+      const order = await manager.findOneOrFail(Orders, {
         where: { id },
         lock: { mode: 'pessimistic_write' },
       });
       const repo = manager.getRepository(OrderDelivery);
+      if (order.payment_status === PAYMENT_STATUS.PAID) {
+        const delivery = await repo.findOneBy({ order_id: id });
+        if (!delivery) throw new NotFoundException('Delivery not found');
+        for (const field of ['collected', 'remitted', 'fee_offset'] as const) {
+          const recorded = delivery[field];
+          if (amounts[field] != null && recorded != null && amounts[field] !== Number(recorded))
+            throw new ConflictException('Cannot overwrite confirmed cash amounts');
+        }
+      }
       const result = await repo.update({ order_id: id }, amounts);
       if (!result.affected) throw new NotFoundException('Delivery not found');
       await recordPosition(manager, id, 'Delivery amounts', user.id);
@@ -1131,9 +1131,11 @@ export class OrdersService {
         PENDING: ['CONFIRMED', 'CANCELED'],
         CONFIRMED: ['PROCESSING', 'CANCELED'],
         PROCESSING: ['DISPATCHED'],
-        DISPATCHED: ['DELIVERED', 'FAILED_TO_DELIVER'],
-        DELIVERED: ['RETURNED'],
+        DISPATCHED: ['DELIVERED', 'DELIVERY_NOT_COMPLETE', 'FAILED_TO_DELIVER'],
+        DELIVERED: ['RETURNED', 'HAND_OVER'],
         FAILED_TO_DELIVER: ['RETURNED'],
+        DELIVERY_NOT_COMPLETE: ['DISPATCHED', 'FAILED_TO_DELIVER'],
+        HAND_OVER: ['RETURNED'],
       };
       if (!transitions[order.status]?.includes(status))
         throw new ConflictException('Invalid order transition');
@@ -1216,13 +1218,60 @@ export class OrdersService {
     status: string,
     user: any,
   ) {
-    const order: Orders = await this.ordersRepository.findOne({
-      where: { id: id },
-    });
-    if (!order) throw new NotFoundException('Order not found');
+    if (user.role !== 'admin' || user.roleType !== 'admin')
+      throw new ForbiddenException();
+    if (!Number.isSafeInteger(id) || id < 1)
+      throw new BadRequestException('Invalid order ID');
     if (!Object.values(PAYMENT_STATUS).includes(status as PAYMENT_STATUS))
       throw new BadRequestException('Invalid payment status');
-    await this.ordersRepository.update(id, { payment_status: status });
+
+    await this.ordersRepository.manager.transaction(async (manager) => {
+      const order = await manager.findOne(Orders, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!order) throw new NotFoundException('Order not found');
+      if (order.payment_status === status) return;
+      if (order.payment_status === PAYMENT_STATUS.PAID)
+        throw new ConflictException('Confirmed cash cannot be undone by changing payment status');
+
+      const paid = status === PAYMENT_STATUS.PAID;
+      if (paid && order.status !== ORDER_STATUS.HAND_OVER)
+        throw new ConflictException('Record cash handover before confirming payment');
+      const payment = await manager.findOne(Payment, {
+        where: { data_type: DATA_TYPE.ORDER_PAYMENT, data_id: id },
+        order: { id: 'DESC' },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (payment && payment.payment_method !== PAYMENT_METHOD.CASH)
+        throw new ConflictException('This action is for cash orders only');
+      if (paid) {
+        const delivery = await manager.findOneBy(OrderDelivery, { order_id: id });
+        if (!delivery) throw new ConflictException('Delivery record missing');
+        const due = Number(delivery.cod_due);
+        if (
+          due !== Number(order.total) ||
+          (payment && Number(payment.amount) !== due) ||
+          (delivery.collected != null && Number(delivery.collected) !== due) ||
+          (delivery.remitted != null && Number(delivery.remitted) !== due) ||
+          Number(delivery.fee_offset) > 0 ||
+          Number(delivery.refunded) > 0
+        ) throw new ConflictException('Reconcile delivery amounts before confirming full COD');
+        await manager.update(OrderDelivery, { order_id: id }, { collected: due, remitted: due, fee_offset: 0 });
+      }
+      if (payment) {
+        payment.payment_status = paid
+          ? PAYMENT_STATUS_METHOD.SUCCESS
+          : status === PAYMENT_STATUS.UNPAID
+            ? PAYMENT_STATUS_METHOD.FAILED
+            : PAYMENT_STATUS_METHOD.PENDING;
+        payment.is_checked = status === PAYMENT_STATUS.PENDING ? 'N' : 'Y';
+        payment.is_processed = paid ? 'Y' : 'N';
+        await manager.save(payment);
+      }
+      await manager.update(Orders, id, { payment_status: status });
+      await recordPosition(manager, id, 'Payment ' + status, user.id);
+    });
 
     let createOrderDto = new CreateOrderDto();
     createOrderDto.vendor_id = vendor_id;

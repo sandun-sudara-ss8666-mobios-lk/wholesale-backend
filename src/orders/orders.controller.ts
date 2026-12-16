@@ -182,36 +182,12 @@ export class OrdersController {
   }
 
   @Post('payment/status/update')
-  @Roles('admin', 'vendor')
-  async paymentStatusUpdate(
-    @Req() req: any,
-    @Body('order_id') id: number,
-    @Body('vendor_id') vendor_id: number,
-    @Body('status') status: string,
-    @CurrentUser() user: any
-  ): Promise<any> {
-    try {
-      const payload = await this.ordersService.paymentStatusUpdate(
-        id,
-        vendor_id,
-        status,
-        user,
-      );
-      return handleApiResponse(
-        'Payment status updated successfully',
-        HttpStatus.CREATED,
-        payload,
-        null,
-      );
-    } catch (error) {
-      console.error('Error updating payment status:', error);
-      return handleApiResponse(
-        'Failed to update payment status',
-        HttpStatus.INTERNAL_SERVER_ERROR,
-        null,
-        error,
-      );
-    }
+  @Roles('admin')
+  async paymentStatusUpdate(@Body() body, @CurrentUser() user) {
+    const order = await this.ordersService.paymentStatusUpdate(
+      Number(body.order_id), body.vendor_id, body.status, user,
+    );
+    return handleApiResponse('Payment status updated successfully', HttpStatus.CREATED, order, null);
   }
 
   @Post('count')

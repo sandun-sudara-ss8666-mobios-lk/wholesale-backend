@@ -1,0 +1,16 @@
+**
+!Dockerfile
+!package.json
+!package-lock.json
+!tsconfig*.json
+!nest-cli.json
+!src/
+!src/**
+!database/
+!database/**/*.ts
+**/.env*
+**/.git
+**/node_modules
+**/dist
+**/logs
+**/*.log

@@ -13,12 +13,16 @@ export function position(
   const logistics = money(
     Number(amounts.outbound_fee || 0) + Number(amounts.return_fee || 0),
   );
-  const realized = ['DELIVERED', 'RETURNED', 'FAILED_TO_DELIVER'].includes(
-    status,
-  );
-  const store = status === 'DELIVERED' ? charge : 0;
+  const delivered = ['DELIVERED', 'HAND_OVER'].includes(status);
+  const realized = [
+    'DELIVERED',
+    'HAND_OVER',
+    'RETURNED',
+    'FAILED_TO_DELIVER',
+  ].includes(status);
+  const store = delivered ? charge : 0;
   const earning =
-    status === 'DELIVERED' && amounts.collected == null
+    delivered && amounts.collected == null
       ? 0
       : realized
         ? money(collected - refund - store - logistics)

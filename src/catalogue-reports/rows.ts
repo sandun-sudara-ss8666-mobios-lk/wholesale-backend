@@ -81,7 +81,10 @@ export function buildRows(type: string, data: ReportData, f: any): Row[] {
       phone: addr.contact_phone || '',
       city: addr.city || '',
       date: day(o.created_datetime),
-      delivery: history.find((h) => h.status === 'DELIVERED')?.at ?? null,
+      delivery:
+        history.find((h) => h.status === 'DELIVERED')?.at ??
+        history.find((h) => h.status === 'HAND_OVER')?.at ??
+        null,
       tracking: history.some((h) => h.status === 'PROCESSING')
         ? o.tracking_id
         : null,
@@ -100,7 +103,12 @@ export function buildRows(type: string, data: ReportData, f: any): Row[] {
   );
   const changed = events.filter((e) => inPeriod(e.at));
   const isFinal = (s: string) =>
-    ['DELIVERED', 'RETURNED', 'FAILED_TO_DELIVER'].includes(s);
+    [
+      'DELIVERED',
+      'HAND_OVER',
+      'RETURNED',
+      'FAILED_TO_DELIVER',
+    ].includes(s);
   const orderMap = new Map(orders.map((o) => [o.pk, o]));
   switch (type) {
     case 'orders':
@@ -122,7 +130,9 @@ export function buildRows(type: string, data: ReportData, f: any): Row[] {
         const confirmed = g.filter((o) =>
             o.history.some((h) => h.status === 'CONFIRMED'),
           ).length,
-          delivered = g.filter((o) => o.status === 'DELIVERED').length,
+          delivered = g.filter((o) =>
+            ['DELIVERED', 'HAND_OVER'].includes(o.status),
+          ).length,
           attempted = g.filter((o) => isFinal(o.status)).length;
         return {
           shop: g[0].shop,
@@ -145,17 +155,19 @@ export function buildRows(type: string, data: ReportData, f: any): Row[] {
             'PROCESSING',
             'DISPATCHED',
             'FAILED_TO_DELIVER',
+            'DELIVERY_NOT_COMPLETE',
           ].includes(o.status),
         )
         .map((o) => ({
           ...o,
-          date: o.history.find((h) => h.status === 'DISPATCHED')?.at ?? null,
+          date: o.history.filter((h) => h.status === 'DISPATCHED').at(-1)?.at ?? null,
           courier: 'Internal delivery',
           action: {
             CONFIRMED: 'Accept for processing',
             PROCESSING: 'Dispatch',
             DISPATCHED: 'Record outcome',
             FAILED_TO_DELIVER: 'Arrange return',
+            DELIVERY_NOT_COMPLETE: 'Retry dispatch or mark failed',
           }[o.status],
         }));
     case 'courier': {
@@ -186,14 +198,20 @@ export function buildRows(type: string, data: ReportData, f: any): Row[] {
     case 'sales':
     case 'profit': {
       const lines = r
-        .filter((o) => o.history.some((h) => h.status === 'DELIVERED'))
+        .filter((o) =>
+          o.history.some((h) =>
+            ['DELIVERED', 'HAND_OVER'].includes(h.status),
+          ),
+        )
         .flatMap((o) =>
           o.lines
             .filter((l) => !f.sku || l.sku === f.sku)
             .map((l) => ({ ...l, id: o.id, status: o.status })),
         );
       return groups(lines, (l) => l.key).map((g) => {
-        const kept = g.filter((l) => l.status === 'DELIVERED'),
+        const kept = g.filter((l) =>
+            ['DELIVERED', 'HAND_OVER'].includes(l.status),
+          ),
           ret = g.filter((l) => l.status === 'RETURNED'),
           gross = sum(g, 'gross'),
           discount = sum(g, 'discount'),
@@ -250,13 +268,20 @@ export function buildRows(type: string, data: ReportData, f: any): Row[] {
         customer: g[0].customer,
         city: g[0].city,
         orders: g.length,
-        delivered: g.filter((o) => o.status === 'DELIVERED').length,
+        delivered: g.filter((o) =>
+          ['DELIVERED', 'HAND_OVER'].includes(o.status),
+        ).length,
         exceptions: g.filter((o) =>
-          ['CANCELED', 'RETURNED', 'FAILED_TO_DELIVER'].includes(o.status),
+          [
+            'CANCELED',
+            'RETURNED',
+            'FAILED_TO_DELIVER',
+            'DELIVERY_NOT_COMPLETE',
+          ].includes(o.status),
         ).length,
         spend: money(
           g
-            .filter((o) => o.status === 'DELIVERED')
+            .filter((o) => ['DELIVERED', 'HAND_OVER'].includes(o.status))
             .reduce(
               (n, o) => n + sum(o.lines, 'gross') - sum(o.lines, 'discount'),
               0,
@@ -287,13 +312,19 @@ export function buildRows(type: string, data: ReportData, f: any): Row[] {
     case 'returns':
       return r
         .filter((o) =>
-          ['CANCELED', 'FAILED_TO_DELIVER', 'RETURNED'].includes(o.status),
+          [
+            'CANCELED',
+            'FAILED_TO_DELIVER',
+            'RETURNED',
+          ].includes(o.status),
         )
         .map((o) => ({
           ...o,
           reason: o.history.at(-1)?.note ?? null,
           reversed:
-            o.history.some((h) => h.status === 'DELIVERED') &&
+            o.history.some((h) =>
+              ['DELIVERED', 'HAND_OVER'].includes(h.status),
+            ) &&
             o.status === 'RETURNED'
               ? o.charge
               : 0,
@@ -461,7 +492,7 @@ export function kpis(type: string, rows: Row[]) {
     payevents: 'PAYOUT',
     pending: 'PENDING',
     confirmed: 'CONFIRMED',
-    delivered: 'DELIVERED',
+    delivered: ['DELIVERED', 'HAND_OVER'],
   };
   return metrics[type].map(([label, key, op, format]) => ({
     label,
@@ -473,6 +504,11 @@ export function kpis(type: string, rows: Row[]) {
           ? rows.some((r) => r[key] == null)
             ? null
             : sum(rows, key)
-          : rows.filter((r) => r[key] === matches[op]).length,
+          : rows.filter((r) => {
+              const match = matches[op];
+              return Array.isArray(match)
+                ? match.includes(r[key])
+                : r[key] === match;
+            }).length,
   }));
 }

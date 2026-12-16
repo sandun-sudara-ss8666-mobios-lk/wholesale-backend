@@ -1,3 +1,4 @@
+import { orderCountColumns } from '../orders/order-counts';
 import { Injectable } from '@nestjs/common';
 import { CreateDashboardDto } from './dto/create-dashboard.dto';
 import { UpdateDashboardDto } from './dto/update-dashboard.dto';
@@ -28,17 +29,7 @@ export class DashboardService {
       .leftJoin('orderProducts.product', 'products')
       .leftJoin('products.shop', 'shop')
       .leftJoin('shop.vendor', 'vendor');
-    orderQuery.select([
-      `COUNT(DISTINCT CASE WHEN order.status = 'PENDING' THEN order.id END) AS pendingCount`,
-      `COUNT(DISTINCT CASE WHEN order.status = 'PROCESSING' THEN order.id END) AS packagingCount`,
-      `COUNT(DISTINCT CASE WHEN order.status = 'DISPATCHED' THEN order.id END) AS outOfDeliveryCount`,
-      `COUNT(DISTINCT CASE WHEN order.status = 'FAILED_TO_DELIVER' THEN order.id END) AS failedToDeliverCount`,
-      `COUNT(DISTINCT CASE WHEN order.status = 'RETURNED' THEN order.id END) AS returnCount`,
-      `COUNT(DISTINCT CASE WHEN order.status = 'CANCELED' THEN order.id END) AS canceledCount`,
-      `COUNT(DISTINCT CASE WHEN order.status = 'DELIVERED' THEN order.id END) AS deliveredCount`,
-      `COUNT(DISTINCT CASE WHEN order.status = 'DELIVERED' THEN order.id END) AS completedCount`,
-      `COUNT(DISTINCT order.id) AS totalOrderCount`
-    ]);
+    orderQuery.select(orderCountColumns);
     if (shop_id) {
       orderQuery.andWhere('shop.id = :shop_id', { shop_id });
     }
@@ -114,7 +105,7 @@ export class DashboardService {
       .select([
         `${groupBy} AS time_unit`,
         `COUNT(order.id) AS total_order_count`,
-        `SUM(CASE WHEN order.status = 'DELIVERED' THEN 1 ELSE 0 END) AS completed_order_count`,
+        `SUM(CASE WHEN order.status IN ('DELIVERED', 'HAND_OVER') THEN 1 ELSE 0 END) AS completed_order_count`,
       ])
       .where(dateQuery, dateParams);
 
@@ -227,7 +218,7 @@ export class DashboardService {
       .innerJoin('orderProduct.product', 'product')
       .select([
         `${groupBy} AS time_unit`,
-        `SUM(CASE WHEN order.status = 'DELIVERED' THEN orderProduct.purchase_price ELSE 0 END) AS total_order_earn_price`,
+        `SUM(CASE WHEN order.status IN ('DELIVERED', 'HAND_OVER') THEN orderProduct.purchase_price ELSE 0 END) AS total_order_earn_price`,
         `SUM(CASE WHEN refund.status = 'APPROVED' THEN orderProduct.purchase_price ELSE 0 END) AS total_refund_price`,
       ])
       .leftJoin('orderProduct.refund_requests', 'refund')
@@ -314,7 +305,7 @@ export class DashboardService {
   async getTopCustomers(shop_id: number): Promise<any> {
     const queryBuilder = this.usersRepository
       .createQueryBuilder('user')
-      .innerJoin('user.orders', 'order', "order.status = 'DELIVERED'")
+      .innerJoin('user.orders', 'order', "order.status IN ('DELIVERED', 'HAND_OVER')")
       .innerJoin('order.orderProducts', 'orderProduct')
       .innerJoin('orderProduct.product', 'product')
       .select([
@@ -338,7 +329,7 @@ export class DashboardService {
     const queryBuilder = this.productsRepository
       .createQueryBuilder('product')
       .innerJoin('product.orderProducts', 'orderProduct')
-      .innerJoin('orderProduct.orders', 'order', "order.status = 'DELIVERED'")
+      .innerJoin('orderProduct.orders', 'order', "order.status IN ('DELIVERED', 'HAND_OVER')")
       .innerJoin('product.shop', 'shop')
       .select([
         'product.name AS product_name',
@@ -361,7 +352,7 @@ export class DashboardService {
     const queryBuilder = this.productsRepository
       .createQueryBuilder('product')
       .innerJoin('product.orderProducts', 'orderProduct')
-      .innerJoin('orderProduct.orders', 'order', "order.status = 'DELIVERED'")
+      .innerJoin('orderProduct.orders', 'order', "order.status IN ('DELIVERED', 'HAND_OVER')")
       .innerJoin('product.shop', 'shop')
       .select([
         'product.name AS product_name',

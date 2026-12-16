@@ -119,8 +119,16 @@ Queue response excerpt. Rows also include `created_datetime`, `shippingAddress`,
 | PENDING or CONFIRMED | CANCELED | Owning vendor or central admin; include a nonblank note of up to 2,000 characters |
 | CONFIRMED | PROCESSING | Central admin |
 | PROCESSING | DISPATCHED | Central admin |
-| DISPATCHED | DELIVERED or FAILED_TO_DELIVER | Central admin |
-| DELIVERED or FAILED_TO_DELIVER | RETURNED | Central admin |
+| DISPATCHED | DELIVERED, DELIVERY_NOT_COMPLETE, or FAILED_TO_DELIVER | Central admin |
+| DELIVERED | HAND_OVER or RETURNED | Central admin |
+| DELIVERY_NOT_COMPLETE | DISPATCHED for a retry or FAILED_TO_DELIVER for a final failure | Central admin |
+| HAND_OVER or FAILED_TO_DELIVER | RETURNED | Central admin |
+
+`HAND_OVER` records courier cash handover after delivery. It counts as a delivered sale. `DELIVERY_NOT_COMPLETE` is a temporary exception and stays in the dispatch queue. A retry keeps the existing waybill and adds a new dispatch to the history.
+
+**POST /order/payment/status/update** requires a central admin. Send `{"order_id":42,"status":"PAID"}` after HAND_OVER to confirm receipt of the full COD amount. This records collection and remittance, updates the COD payment and order, and records the admin in the financial history in one transaction. A conflicting collection, remittance, refund or fee offset requires reconciliation first. Repeating the same confirmation is safe. A paid order cannot be reset through this endpoint.
+
+**POST /order/list** and **POST /order/export** accept the same exact status filter. Omit it or send an empty string for all orders, including historical statuses. **POST /order/count** returns one count per active status. `packagingCount` means PROCESSING and `outOfDeliveryCount` means DISPATCHED. `completedCount` is the aggregate of delivered and handed-over orders.
 
 Example processing request:
 

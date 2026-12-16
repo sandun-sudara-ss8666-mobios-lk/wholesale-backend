@@ -25,10 +25,10 @@ Both POST routes require the uppercase `report_id` returned by discovery, at the
 | date_from, date_to | Inclusive YYYY-MM-DD dates in Asia/Colombo. Operational reports select orders by placement date, with status and amounts as of the end date. The settlement statement includes the opening balance before the range. Payout and audit use event dates. Inventory uses movement dates. |
 | currency | One three-letter currency per monetary report. Central defaults to LKR. Dropshipper defaults to shop display currency. Inventory counts shared physical units across currencies. |
 | shop_id | Numeric shop ID for main-store reports except inventory. A dropshipper's shop scope comes from the authenticated vendor. |
-| status, sku | Operational report filters. Supply API status values such as CONFIRMED, PROCESSING, DISPATCHED or FAILED_TO_DELIVER. Inventory accepts sku. Settlement, payouts and audit use dates and search. An SKU filter selects matching orders; sales and profitability also filter individual lines. |
+| status, sku | Operational report filters. Supply API status values such as CONFIRMED, PROCESSING, DISPATCHED, HAND_OVER or DELIVERY_NOT_COMPLETE. Inventory accepts sku. Settlement, payouts and audit use dates and search. An SKU filter selects matching orders; sales and profitability also filter individual lines. |
 | search | Case-insensitive substring against projected row values. Applied before KPI calculation and pagination. |
 
-Status filters are limited to the outcomes covered by the report. Dispatch accepts CONFIRMED, PROCESSING, DISPATCHED and FAILED_TO_DELIVER. Confirmation accepts PENDING, CONFIRMED and CANCELED. Returns accepts CANCELED, FAILED_TO_DELIVER and RETURNED. Earnings accepts DELIVERED, RETURNED and FAILED_TO_DELIVER. Sales and profitability accept DELIVERED and RETURNED.
+Status filters are limited to the outcomes covered by the report. Dispatch accepts CONFIRMED, PROCESSING, DISPATCHED, FAILED_TO_DELIVER and DELIVERY_NOT_COMPLETE. Confirmation accepts PENDING, CONFIRMED and CANCELED. Returns accepts CANCELED, FAILED_TO_DELIVER and RETURNED. Earnings accepts DELIVERED, HAND_OVER, RETURNED and FAILED_TO_DELIVER. Sales and profitability accept DELIVERED, HAND_OVER and RETURNED.
 
 For downloads use the **same JSON request body** as the corresponding preview and set Axios `responseType: "blob"`. The first worksheet contains the columns in the documented order, and its first data row corresponds to the sample preview row. JSON is used for an error response even when the client requested a blob.
 

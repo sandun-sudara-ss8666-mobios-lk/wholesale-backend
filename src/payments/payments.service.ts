@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -498,6 +499,7 @@ export class PaymentsService {
     paymentId: number,
     status: PAYMENT_STATUS_METHOD,
     payment_reject_note?: string,
+    user?: { role: string; roleType: string },
   ): Promise<any> {
     const payment = await this.paymentRepository.findOne({
       where: { id: paymentId },
@@ -506,9 +508,12 @@ export class PaymentsService {
 
     if (!payment) throw new NotFoundException('Payment not found');
 
-    // if (payment.payment_method === PAYMENT_METHOD.CARD) {
-    //   throw new BadRequestException('Manual approval is not allowed for CARD payments');
-    // }
+    if (payment.data_type === DATA_TYPE.ORDER_PAYMENT) {
+      if (user?.role !== 'admin' || user.roleType !== 'admin')
+        throw new ForbiddenException();
+      if (payment.payment_method === PAYMENT_METHOD.CASH)
+        throw new BadRequestException('Confirm COD payments from the order after handover');
+    }
 
     if (payment.payment_status !== PAYMENT_STATUS_METHOD.PENDING) {
       throw new BadRequestException('Payment is already processed');
@@ -611,6 +616,9 @@ export class PaymentsService {
     });
 
     if (!payment) throw new NotFoundException('Payment not found for given trId/merchantRID');
+
+    if (payment.payment_method === PAYMENT_METHOD.CASH)
+      throw new BadRequestException('Cash payments cannot use gateway callbacks');
 
     const extRefId = process.env.MARKSPAY_EXT_REF_ID || '1';
 
