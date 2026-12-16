@@ -1,9 +1,4 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource, In, LessThan } from 'typeorm';
 import { Workbook } from 'exceljs';
 import { Shop } from '../shop/entities/shop.entity';
@@ -70,13 +65,40 @@ export class CatalogueService {
     if (invalid) throw new BadRequestException(`${invalid} is not supported for ${id}`);
     if (Object.values(f).some(value => value === null))
       throw new BadRequestException('Omit unused filters instead of sending null');
-    const allStatuses = ['PENDING','CONFIRMED','PROCESSING','DISPATCHED','DELIVERED','FAILED_TO_DELIVER','RETURNED','CANCELED'];
+    const allStatuses = [
+      'PENDING',
+      'CONFIRMED',
+      'PROCESSING',
+      'DISPATCHED',
+      'DELIVERED',
+      'HAND_OVER',
+      'FAILED_TO_DELIVER',
+      'DELIVERY_NOT_COMPLETE',
+      'RETURNED',
+      'CANCELED',
+    ];
     const statusByType: Record<string,string[]> = {
-      dispatch: ['CONFIRMED','PROCESSING','DISPATCHED','FAILED_TO_DELIVER'],
+      dispatch: [
+        'CONFIRMED',
+        'PROCESSING',
+        'DISPATCHED',
+        'FAILED_TO_DELIVER',
+        'DELIVERY_NOT_COMPLETE',
+      ],
       confirmation: ['PENDING','CONFIRMED','CANCELED'],
-      returns: ['CANCELED','FAILED_TO_DELIVER','RETURNED'],
-      financial: ['DELIVERED','RETURNED','FAILED_TO_DELIVER'],
-      sales: ['DELIVERED','RETURNED'], profit: ['DELIVERED','RETURNED'],
+      returns: [
+        'CANCELED',
+        'FAILED_TO_DELIVER',
+        'RETURNED',
+      ],
+      financial: [
+        'DELIVERED',
+        'HAND_OVER',
+        'RETURNED',
+        'FAILED_TO_DELIVER',
+      ],
+      sales: ['DELIVERED', 'HAND_OVER', 'RETURNED'],
+      profit: ['DELIVERED', 'HAND_OVER', 'RETURNED'],
     };
     if (f.status !== undefined && !(statusByType[type] ?? allStatuses).includes(f.status))
       throw new BadRequestException(`Invalid status for ${id}`);

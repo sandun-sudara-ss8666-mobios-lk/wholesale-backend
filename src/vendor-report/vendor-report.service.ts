@@ -605,7 +605,7 @@ export class VendorReportService {
       query.andWhere('order.status = :status', { status: order_status });
     } else {
       query.andWhere('order.status IN (:...statuses)', {
-        statuses: ['COMPLETED', 'DELIVERED'],
+        statuses: ['COMPLETED', 'DELIVERED', 'HAND_OVER'],
       });
     }
 
@@ -664,7 +664,7 @@ export class VendorReportService {
       summaryQuery.andWhere('order.status = :status', { status: order_status });
     } else {
       summaryQuery.andWhere('order.status IN (:...statuses)', {
-        statuses: ['COMPLETED', 'DELIVERED'],
+        statuses: ['COMPLETED', 'DELIVERED', 'HAND_OVER'],
       });
     }
 
@@ -869,7 +869,7 @@ export class VendorReportService {
         'COUNT(DISTINCT order.id) AS totalOrders',
         'COALESCE(SUM(op.qty), 0) AS totalUnits',
         'COUNT(DISTINCT CASE WHEN order.status = "PENDING" THEN order.id END) AS pendingOrders',
-        'COUNT(DISTINCT CASE WHEN order.status IN ("DELIVERED", "COMPLETED") THEN order.id END) AS deliveredCompletedOrders',
+        'COUNT(DISTINCT CASE WHEN order.status IN ("DELIVERED", "COMPLETED", "HAND_OVER") THEN order.id END) AS deliveredCompletedOrders',
       ]);
 
     this.applyOrderSummaryFilters(query, dto);
@@ -1012,7 +1012,7 @@ export class VendorReportService {
     this.applyOrderSummaryFilters(query, dto);
     if (!dto.order_status) {
       query.andWhere('order.status IN (:...sales_statuses)', {
-        sales_statuses: ['COMPLETED', 'DELIVERED'],
+        sales_statuses: ['COMPLETED', 'DELIVERED', 'HAND_OVER'],
       });
     }
     const result = await query.getRawOne();

@@ -11,6 +11,7 @@ import {
   Res,
   Query,
 } from '@nestjs/common';
+import { CurrentUser } from '../auth/decorators/user.decorator';
 import { PaymentsService } from './payments.service';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 import { UpdatePaymentDto } from './dto/update-payment.dto';
@@ -242,12 +243,14 @@ export class PaymentsController {
     @Body('paymeni_id') paymentId: number,
     @Body('status') status: PAYMENT_STATUS_METHOD,
     @Body('payment_reject_note') payment_reject_note: string,
+    @CurrentUser() user,
   ) {
     try {
       const payload = await this.paymentsService.handlePaymentDecision(
         paymentId,
         status,
         payment_reject_note,
+        user,
       );
       return handleApiResponse(
         'Payment decision updated successfully',
@@ -256,6 +259,7 @@ export class PaymentsController {
         null,
       );
     } catch (error) {
+      if (error.getStatus) throw error;
       console.log(error);
       return handleApiResponse(
         'Failed to update payment decision',
