@@ -347,7 +347,7 @@ export class CatalogService {
     return { ...row, subVendorAdoptions: await this.shopPlacements(id) };
   }
 
-  async publish(shop: Shop, id: string, body: any) {
+  async publish(shop: Shop, id: string, body: any, manager?: EntityManager) {
     if (!body || typeof body !== 'object' || Array.isArray(body))
       throw new BadRequestException('Invalid listing data');
     const allowed = [
@@ -361,7 +361,7 @@ export class CatalogService {
     ];
     if (Object.keys(body).some((k) => !allowed.includes(k)))
       throw new BadRequestException('Unsupported listing field');
-    return this.db.transaction(async (tx) => {
+    return (manager ?? this.db).transaction(async (tx) => {
       await lockSubscriptionShop(tx, shop.id);
       const source = await lockCatalog(tx, id);
       let listing = await tx.findOne(Product, {
