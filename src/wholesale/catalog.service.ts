@@ -347,6 +347,91 @@ export class CatalogService {
     return { ...row, subVendorAdoptions: await this.shopPlacements(id) };
   }
 
+  async resellerCatalog(query: any) {
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 10));
+    const page = Math.max(1, Number(query.page) || 1);
+    const filters = [
+      'p.catalog_product_id IS NOT NULL',
+      'p.is_deleted = 0',
+      'p.status = 1',
+      'shop.is_deleted = 0',
+      'vendor.is_deleted = 0',
+    ];
+    const parameters: (string | number)[] = [];
+
+    if (query.vendorId !== undefined && query.vendorId !== '') {
+      const vendorId = Number(query.vendorId);
+      if (!Number.isSafeInteger(vendorId) || vendorId < 1)
+        throw new BadRequestException('Invalid vendor id');
+      filters.push('vendor.id = ?');
+      parameters.push(vendorId);
+    }
+
+    const search = String(query.search ?? '').trim();
+    if (search) {
+      filters.push(
+        "(p.name LIKE ? OR p.sku LIKE ? OR shop.name LIKE ? OR CONCAT_WS(' ', vendor.f_name, vendor.l_name) LIKE ?)",
+      );
+      const searchTerm = `%${search}%`;
+      parameters.push(searchTerm, searchTerm, searchTerm, searchTerm);
+    }
+
+    const where = filters.join(' AND ');
+    const [count] = await this.db.query(
+      `
+      SELECT COUNT(*) AS total
+      FROM products p
+      JOIN shops shop ON shop.id = p.shopId
+      JOIN vendors vendor ON vendor.id = shop.vendorId
+      JOIN wholesale_catalog master_product ON master_product.id = p.catalog_product_id
+      WHERE ${where}
+      `,
+      parameters,
+    );
+    const offset = (page - 1) * limit;
+    const items = await this.db.query(
+      `
+      SELECT p.id AS productId, p.catalog_product_id AS catalogProductId,
+             p.name AS productName, p.sku AS sku, p.thumbnail AS image,
+             p.unit_price AS resellerSellingPrice,
+             master_product.retail AS suggestedMarketPrice,
+             shop.id AS shopId, shop.name AS shopName,
+             vendor.id AS vendorId,
+             CONCAT_WS(' ', vendor.f_name, vendor.l_name) AS vendorName
+      FROM products p
+      JOIN shops shop ON shop.id = p.shopId
+      JOIN vendors vendor ON vendor.id = shop.vendorId
+      JOIN wholesale_catalog master_product ON master_product.id = p.catalog_product_id
+      WHERE ${where}
+      ORDER BY p.created_datetime DESC, p.id ASC
+      LIMIT ? OFFSET ?
+      `,
+      [...parameters, limit, offset],
+    );
+
+    return {
+      items,
+      total: Number(count?.total ?? 0),
+      page,
+      limit,
+    };
+  }
+
+  async resellerCatalogVendors() {
+    return this.db.query(`
+      SELECT DISTINCT vendor.id AS id,
+             CONCAT_WS(' ', vendor.f_name, vendor.l_name) AS name,
+             shop.name AS shopName
+      FROM products p
+      JOIN shops shop ON shop.id = p.shopId
+      JOIN vendors vendor ON vendor.id = shop.vendorId
+      WHERE p.catalog_product_id IS NOT NULL
+        AND p.is_deleted = 0 AND p.status = 1
+        AND shop.is_deleted = 0 AND vendor.is_deleted = 0
+      ORDER BY name ASC, vendor.id ASC
+    `);
+  }
+
   async publish(shop: Shop, id: string, body: any) {
     if (!body || typeof body !== 'object' || Array.isArray(body))
       throw new BadRequestException('Invalid listing data');
