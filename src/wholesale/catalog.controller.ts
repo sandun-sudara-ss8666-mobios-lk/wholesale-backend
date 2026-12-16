@@ -67,6 +67,20 @@ export class CatalogController {
     return this.catalog.list(query);
   }
 
+  @Get('central/reseller-catalog')
+  @Roles('admin')
+  resellerCatalog(@Req() req, @Query() query) {
+    this.superAdmin(req);
+    return this.catalog.resellerCatalog(query);
+  }
+
+  @Get('central/reseller-catalog/vendors')
+  @Roles('admin')
+  resellerCatalogVendors(@Req() req) {
+    this.superAdmin(req);
+    return this.catalog.resellerCatalogVendors();
+  }
+
   @Get('central/products/:id')
   @Roles('admin')
   detail(@Req() req, @Param('id') id: string) {
