@@ -34,19 +34,6 @@ export class ConfigurationService {
     return this.configService.getOrThrow<string>('RETURN_URL_BASE');
   }
 
-  get koombiyoBaseUrl(): string {
-    return this.configService.getOrThrow<string>('KOOMBIYO_API_BASE_URL');
-  }
-
-  get koombiyoApiKey(): string {
-    return this.configService.getOrThrow<string>('KOOMBIYO_API_KEY');
-  }
-
-  get koombiyoPassword(): string {
-    return this.configService.get<string>('KOOMBIYO_PASSWORD') ?? '';
-  }
-
-
   // private getNodemailerConfigurationOptions(): MailerOptions {
   //   const user = this.configService.getOrThrow<string>('MAIL_USER');
   //   const pass = this.configService.getOrThrow<string>('MAIL_PASSWORD');

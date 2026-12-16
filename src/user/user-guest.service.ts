@@ -58,6 +58,13 @@ export class UserGuestService {
   }
 
   // ─── Generate JWT guest_token for a user.id ────────────────────────────────
+  checkoutToken(email: string, registered: boolean): string {
+    return this.jwtService.sign({ role: 'order_guest', email, registered }, {
+      secret: this.configService.get<string>('GUEST_JWT_SECRET'),
+      expiresIn: '5m',
+    });
+  }
+
   generateToken(userId: number): string {
     return this.jwtService.sign(
       { sub: userId, role: 'guest_user' },

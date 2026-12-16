@@ -1,6 +1,11 @@
-import { WholesaleModule } from './wholesale/wholesale.module';
+import {
+  CatalogNotification,
+  CatalogProduct,
+} from './wholesale/catalog.entity';
+import { CatalogController } from './wholesale/catalog.controller';
+import { CatalogService } from './wholesale/catalog.service';
 import { ExchangeRatesModule } from './exchange-rates/exchange-rates.module';
-import {MiddlewareConsumer, Module, NestModule} from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AdminRoleModule } from './admin-role/admin-role.module';
@@ -21,7 +26,6 @@ import { BrandModule } from './brand/brand.module';
 import { AttributeModule } from './attribute/attribute.module';
 import { SubCategoryModule } from './sub-category/sub-category.module';
 import { SubSubCategoryModule } from './sub-sub-category/sub-sub-category.module';
-import { ProductTypeModule } from './product-type/product-type.module';
 import { ProductAttributeValueModule } from './product-attribute-value/product-attribute-value.module';
 import { ProductAttributeCombinationModule } from './product-attribute-combination/product-attribute-combination.module';
 import { CombinationAttributeValueModule } from './combination-attribute-value/combination-attribute-value.module';
@@ -62,9 +66,9 @@ import { DashboardModule } from './dashboard/dashboard.module';
 import { RefundRequestModule } from './refund_request/refund_request.module';
 import { BundleProductModule } from './bundle-product/bundle-product.module';
 import { BundleBannerModule } from './bundle-banner/bundle-banner.module';
-import {LoggerModule} from "./common/logger/logger.module";
-import {CustomLoggerService} from "./common/logger/custom-logger.service";
-import {LoggingMiddleware} from "./common/middleware/logging.middleware";
+import { LoggerModule } from './common/logger/logger.module';
+import { CustomLoggerService } from './common/logger/custom-logger.service';
+import { LoggingMiddleware } from './common/middleware/logging.middleware';
 import { PaymentsModule } from './payments/payments.module';
 import { SubVendorsModule } from './sub_vendors/sub_vendors.module';
 import { SubAdminModule } from './sub_admin/sub_admin.module';
@@ -83,9 +87,9 @@ import { DomainModule } from './domain/domain.module';
 import { ServiceProviderModule } from './service-provider/service-provider.module';
 import { SearchDataModule } from './search-data/search-data.module';
 import { OfferModule } from './offer/offer.module';
+
 @Module({
   imports: [
-    WholesaleModule,
     ExchangeRatesModule,
     LoggerModule,
     // ServeStaticModule.forRoot({
@@ -100,6 +104,7 @@ import { OfferModule } from './offer/offer.module';
         return configurationService.databaseConnectionOptions;
       },
     }),
+    TypeOrmModule.forFeature([CatalogProduct, CatalogNotification]),
     AdminModule,
     AdminRoleModule,
     AuthModule,
@@ -112,7 +117,6 @@ import { OfferModule } from './offer/offer.module';
     SubCategoryModule,
     SubSubCategoryModule,
     CategoryModule,
-    ProductTypeModule,
     ProductAttributeValueModule,
     ProductAttributeCombinationModule,
     CombinationAttributeValueModule,
@@ -173,12 +177,17 @@ import { OfferModule } from './offer/offer.module';
     ServiceProviderModule,
     SearchDataModule,
   ],
-  controllers: [AppController],
-  providers: [AppService, AdminJwtStrategy, VendorJwtStrategy, OrderProductService],
+  controllers: [CatalogController, AppController],
+  providers: [
+    CatalogService,
+    AppService,
+    AdminJwtStrategy,
+    VendorJwtStrategy,
+    OrderProductService,
+  ],
 })
 export class AppModule implements NestModule {
-  constructor(private readonly logger: CustomLoggerService) {
-  }
+  constructor(private readonly logger: CustomLoggerService) {}
 
   configure(consumer: MiddlewareConsumer) {
     consumer.apply(LoggingMiddleware).forRoutes('*'); // ✅ Apply middleware globally

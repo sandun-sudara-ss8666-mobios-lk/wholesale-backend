@@ -14,6 +14,9 @@ export class GuestJwtStrategy extends PassportStrategy(Strategy, 'guest-jwt') {
   }
 
   async validate(payload: any) {
+    if (payload.role === 'order_guest' && typeof payload.email === 'string') {
+      return { role: 'order_guest', email: payload.email, registered: payload.registered === true };
+    }
     if (payload.role !== 'guest_user') {
       throw new UnauthorizedException('Invalid guest token');
     }

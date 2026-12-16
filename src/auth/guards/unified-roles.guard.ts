@@ -8,7 +8,7 @@ import { AuthGuard } from '@nestjs/passport';
 import { ROLES_KEY, ValidRoles } from '../decorators/roles.decorator';
 
 @Injectable()
-export class UnifiedRolesGuard extends AuthGuard(['admin-jwt', 'vendor-jwt', 'vendor-gas', 'user-jwt', 'external_user-jwt', 'guest-jwt']) {
+export class UnifiedRolesGuard extends AuthGuard(['admin-jwt', 'vendor-gas', 'user-jwt', 'external_user-jwt', 'guest-jwt']) {
   constructor(private reflector: Reflector) {
     super();
   }
@@ -34,6 +34,11 @@ export class UnifiedRolesGuard extends AuthGuard(['admin-jwt', 'vendor-jwt', 've
     // This will trigger JWT validation and then call handleRequest
     await super.canActivate(context);
 
+    if (context.switchToHttp().getRequest().user.role === 'order_guest' &&
+        !requiredRoles?.includes('order_guest')) {
+      throw new UnauthorizedException('Checkout token is restricted to order creation');
+    }
+
     // If no roles required, allow access after authentication
     if (!requiredRoles || requiredRoles.length === 0) {
       return true;
@@ -56,12 +61,12 @@ export class UnifiedRolesGuard extends AuthGuard(['admin-jwt', 'vendor-jwt', 've
   // This is called automatically after JWT validation
   handleRequest(err: any, user: any) {
     // If there's an error or no user, JWT validation failed
-    if (err || !user || user.tokenType) {
+    if (err || !user) {
       throw err || new UnauthorizedException('Authentication failed');
     }
 
     // Verify the user has a valid role
-    if (!['admin', 'vendor', 'user', 'external_user', 'guest_user'].includes(user.role)) {
+    if (!['admin', 'vendor', 'user', 'external_user', 'guest_user', 'order_guest'].includes(user.role)) {
       throw new UnauthorizedException('Invalid user role');
     }
 

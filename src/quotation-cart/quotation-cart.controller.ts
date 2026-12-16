@@ -1,4 +1,3 @@
-import { WholesaleManagementGuard } from 'src/auth/guards/wholesale-management.guard';
 import { Body, Controller, HttpStatus, Post, Get, Param, UseGuards } from '@nestjs/common';
 import { QuotationCartService } from './quotation-cart.service';
 import { QuotationDto } from './dto/quotation.dto';
@@ -6,7 +5,6 @@ import { handleApiResponse } from '../common/helpers/response.helper';
 import { UnifiedRolesGuard } from 'src/auth/guards/unified-roles.guard';
 import { Roles } from 'src/auth/decorators/roles.decorator';
 
-@UseGuards(WholesaleManagementGuard)
 @Controller('quotation')
 @UseGuards(UnifiedRolesGuard)
 export class QuotationCartController {

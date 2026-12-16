@@ -15,24 +15,6 @@ export class CreateSubscriptionPlanDto {
   @IsOptional()
   id: number;
 
-  @IsOptional()
-  product_count: number;
-
-  @IsOptional()
-  service_count: number;
-
-  @IsInt()
-  @IsNotEmpty()
-  feature_product_count: number;
-
-  @IsInt()
-  @IsNotEmpty()
-  new_product_count: number;
-
-  @IsInt()
-  @IsNotEmpty()
-  banner_count: number;
-
   @IsBoolean()
   @IsNotEmpty()
   is_quotation_enabled: boolean;

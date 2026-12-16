@@ -29,7 +29,7 @@ export class ProductAttributeCombinationHistory {
     @Column()
     image: string;
 
-    @Column()
+    @Column({ type: 'double' })
     price: number;
 
     @Column()

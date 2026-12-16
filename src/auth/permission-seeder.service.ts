@@ -5,8 +5,6 @@ import { AdminService } from 'src/admin/admin.service';
 import { EMAIL_CONFIG_TYPE, PERMISSIONS } from 'src/utils/types';
 import { Repository } from 'typeorm';
 import { RegisterAdminDto } from './dto/register-admin.dto';
-import {ProductTypeService} from "../product-type/product-type.service";
-import {CreateProductTypeDto} from "../product-type/dto/create-product-type.dto";
 import { DeliveryOptionService } from 'src/delivery-option/delivery-option.service';
 import { BundlePackage } from 'src/bundle-package/entities/bundle-package.entity';
 import { ExternalUserService } from 'src/external-user/external-user.service';
@@ -19,20 +17,17 @@ export class PermissionSeederService implements OnModuleInit {
     @InjectRepository(AdminRole)
     private readonly adminRoleRepository: Repository<AdminRole>,
     private readonly adminService: AdminService,
-    private readonly productTypeService: ProductTypeService,
     private readonly deliveryOptionService: DeliveryOptionService,
     @InjectRepository(BundlePackage)
     private readonly bundlePackageRepository: Repository<BundlePackage>,
     private readonly externalUserService: ExternalUserService,
     private readonly districtService: DistrictService,
     private readonly emailConfigService: EmailConfigService,
-    
   ) {}
 
   async onModuleInit() {
     await this.seedRolesWithPermissions();
     await this.createSuperAdmin();
-    await this.createProductType();
     await this.seedDeliveryOptions();
     await this.createRecycleBinBundle();
     await this.createExternalUser();
@@ -98,22 +93,6 @@ export class PermissionSeederService implements OnModuleInit {
     const createdAdmin = await this.adminService.createAdmin(superAdminData);
     console.log('Super admin created:', createdAdmin);
   }
-  private async createProductType(): Promise<void> {
-
-    const productType = new CreateProductTypeDto();
-    productType.name = 'Physical';
-    const productTypeGet = await this.productTypeService.findOneByName('Physical');
-    if(!productTypeGet){
-      await this.productTypeService.create(productType);
-    }
-
-    const productTypeGet2 = await this.productTypeService.findOneByName('Service');
-    productType.name = 'Service';
-    if(!productTypeGet2){
-      await this.productTypeService.create(productType);
-    }
-  }
-
   private async seedDeliveryOptions(): Promise<void> {
     const predefinedOptions = ['CASH_ON_DELIVERY', 'FREE_DELIVERY', 'PICKUP'];
 
@@ -190,22 +169,4 @@ export class PermissionSeederService implements OnModuleInit {
   private async createDistricts(): Promise<void> {
     await this.districtService.createDistricts();
   }
-
-  private async createSubscriptionPlan(): Promise<void> {
-
-    // const productType = new SubscriptionPlan();
-    // productType.name = 'Physical';
-    // const productTypeGet = await this.productTypeService.findOneByName('Physical');
-    // if(!productTypeGet){
-    //   await this.productTypeService.create(productType);
-    // }
-    //
-    // const productTypeGet2 = await this.productTypeService.findOneByName('Service');
-    // productType.name = 'Service';
-    // if(!productTypeGet2){
-    //   await this.productTypeService.create(productType);
-    // }
-
-  }
-
 }

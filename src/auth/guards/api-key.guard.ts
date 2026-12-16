@@ -57,7 +57,7 @@ export class ApiKeyGuard extends AuthGuard(['admin-jwt', 'vendor-gas', 'user-jwt
   }
 
   handleRequest(err: any, user: any) {
-    if (err || !user) {
+    if (err || !user || user.role === 'order_guest') {
       throw err || new UnauthorizedException('Invalid or expired token');
     }
     return user;

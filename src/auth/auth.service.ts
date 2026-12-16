@@ -27,6 +27,7 @@ import { getToken, refreshTokenGAS } from 'src/common/helpers/gas.helper';
 @Injectable()
 export class AuthService {
   async checkAccount(data: {
+    checkout?: boolean;
     email: string;
     name?: string;
     phone?: string;
@@ -41,6 +42,15 @@ export class AuthService {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
+
+    if (data.checkout) {
+      const registered = Boolean(await this.userService.findRegisteredCheckoutUser(normalizedEmail));
+      return {
+        is_user_account: registered,
+        is_guest_account: !registered,
+        guest_token: this.userGuestService.checkoutToken(normalizedEmail, registered),
+      };
+    }
 
     // 1. Check if registered user account exists
     const existingUser = await this.userService.findUserByEmail(normalizedEmail);
@@ -74,6 +84,10 @@ export class AuthService {
       is_guest_account: false,
       guest_token,
     };
+  }
+
+  recordCatalogLogin(id: number) {
+    return this.vendorService.recordCatalogLogin(id);
   }
 
   constructor(
@@ -307,25 +321,17 @@ export class AuthService {
     };
   }
 
-  async interactiveVendorLogin(vendor: any, req: any) {
-    if (vendor.roleType === 'sub-vendor') return this.generateTokenForVendor(vendor, req);
-    const isMainVendor = await this.vendorService.isMainVendor(vendor.id);
-    return this.vendorService.withLoginCutoff(vendor.id, cutoff =>
-      this.generateTokenForVendor({ ...vendor, isMainVendor }, req, cutoff),
-    );
-  }
-
-  async generateTokenForVendor(vendorOrSub: any, req: any, previousLoginAt?: string | null): Promise<any> {
+  async generateTokenForVendor(vendorOrSub: any, req: any): Promise<any> {
     console.log('Generating tokens for vendor:', vendorOrSub.id);
 
     const isSubVendor = vendorOrSub.roleType === 'sub-vendor';
+    await this.vendorService.assertNotSuspended(isSubVendor ? vendorOrSub.main_vendor.id : vendorOrSub.id);
 
     const accessPayload = {
       id: vendorOrSub.id,
       email: vendorOrSub.email,
       role: 'vendor',
       roleType: vendorOrSub.roleType,
-      previousLoginAt,
       phone: vendorOrSub.phone || null,
       main_vendor: isSubVendor ? vendorOrSub.main_vendor.id : null,
     };
@@ -374,14 +380,11 @@ export class AuthService {
     const gasAccess = accessToken?.data?.token || null;
     const gasRefresh = accessToken?.data?.refreshToken || null;
 
-    if (!gasAccess || !gasRefresh) throw new UnauthorizedException('Vendor token issuance failed');
-
     return {
       ...cleanedData,
-      ...(previousLoginAt !== undefined && { previousLoginAt, firstLogin: previousLoginAt === null }),
       role: 'vendor',
       access_token: gasAccess,
-      refresh_token: 'gas.' + gasRefresh,
+      refresh_token: gasRefresh,
     };
   }
 
@@ -424,20 +427,17 @@ export class AuthService {
   }
 
   async refreshAccessToken(refreshToken: string, req: any): Promise<any> {
-    if (typeof refreshToken === 'string' && refreshToken.startsWith('gas.')) {
-      const renewed = await refreshTokenGAS(refreshToken.slice(4));
-      if (!renewed?.data?.token) throw new UnauthorizedException('Invalid vendor refresh token');
-      return {
-        access_token: renewed.data.token,
-        refresh_token: renewed.data.refreshToken ? 'gas.' + renewed.data.refreshToken : refreshToken,
-      };
-    }
     const payload = this.decodeRefreshToken(refreshToken);
+    console.log('Decoded payload:', payload);
 
     // Explicitly cast the secret to a string
     let secret: string;
     switch (payload.role) {
       case 'admin':
+        console.log(
+          'Admin secret:',
+          this.configurationService.getAdminRefreshJwtSignOptions().secret,
+        );
         secret = this.configurationService.getAdminRefreshJwtSignOptions()
           .secret as string;
         break;
@@ -452,9 +452,11 @@ export class AuthService {
       default:
         throw new UnauthorizedException('Invalid role in token');
     }
+    console.log('Decoded secret:', secret);
 
     const verifiedPayload = this.jwtService.verify(refreshToken, { secret });
     const { id, tokenType, role, email } = verifiedPayload;
+    console.log('Decoded verifiedPayload:', verifiedPayload);
     if (tokenType !== 'refresh') {
       throw new UnauthorizedException('Invalid refresh token type');
     }
@@ -488,7 +490,9 @@ export class AuthService {
     } else if (role === 'user') {
       user = await this.userService.findById(id);
     }
+    console.log('refreshtoken', refreshToken);
     if (!user || refreshToken !== user.refresh_token) {
+      console.log('userRefreshToken', user.refresh_token);
       throw new UnauthorizedException('Invalid or expired refresh token');
     }
 

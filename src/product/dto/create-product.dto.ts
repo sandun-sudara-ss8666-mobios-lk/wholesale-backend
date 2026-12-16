@@ -1,12 +1,9 @@
 /* eslint-disable prettier/prettier */
 /* eslint-disable @typescript-eslint/no-unused-vars */
-import { IsNotEmpty, IsOptional, IsNumber, IsString, IsBoolean } from 'class-validator';
-import {VariationDto} from "./variation.dto";
-import {AttributeDto} from "./attribute.dto";
-import {Shop} from "../../shop/entities/shop.entity";
-import {IsEntityExist} from "../../common/helpers/common.helper";
+import { IsBoolean, IsNotEmpty, IsNumber, IsOptional, IsString } from 'class-validator';
+import { VariationDto } from './variation.dto';
+import { AttributeDto } from './attribute.dto';
 import { CreateProductSpecificationDto } from 'src/product_specification/dto/create-product_specification.dto';
-import {Column} from "typeorm";
 import { BOOLEAN_TYPE } from 'src/utils/types';
 
 export class CreateProductDto {
@@ -24,8 +21,6 @@ export class CreateProductDto {
   @IsOptional()
   product_id: string;
 
-  @IsNotEmpty()
-  product_type_id: number;
 
   @IsNotEmpty()
   category_id: number;
@@ -123,14 +118,6 @@ export class CreateProductDto {
   @IsOptional()
   @IsString()
   variation?: string;
-
-  @IsOptional()
-  @IsString()
-  digital_product_file_types?: string;
-
-  @IsOptional()
-  @IsString()
-  digital_product_extensions?: string;
 
   @IsOptional()
   @IsNumber()

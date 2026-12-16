@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -199,9 +200,8 @@ export class PaymentsService {
       throw new BadRequestException('data_id, data_type, payment_method are required');
     }
 
-    const isOrder = data_type === DATA_TYPE.ORDER_PAYMENT;
-    if (isOrder && !user_id) throw new BadRequestException('User ID required for ORDER_PAYMENT');
-    if (!isOrder && !vendor_id) throw new BadRequestException('Vendor ID required for this data_type');
+    if (data_type === DATA_TYPE.ORDER_PAYMENT) throw new BadRequestException('Checkout creates the COD payment record');
+    if (!vendor_id) throw new BadRequestException('Vendor ID required for this data_type');
 
     // Resolve vendor/user + address/email (only what we need)
     let vendor: Vendor | null = null;
@@ -227,14 +227,12 @@ export class PaymentsService {
       });
       if (!shop) throw new NotFoundException('Shop not found');
 
-      if (!isOrder) {
-        city = shop.city ?? null;
-        surname = shop.vendor.l_name ?? null;
-        forename = shop.vendor.f_name ?? null;
-        address = shop.address_line1 ?? null;
-        email = shop.vendor.email ?? null;
-        mobile = shop.vendor.phone ?? null;
-      }
+      city = shop.city ?? null;
+      surname = shop.vendor.l_name ?? null;
+      forename = shop.vendor.f_name ?? null;
+      address = shop.address_line1 ?? null;
+      email = shop.vendor.email ?? null;
+      mobile = shop.vendor.phone ?? null;
     }
 
     if (user_id) {
@@ -244,16 +242,7 @@ export class PaymentsService {
       });
       if (!user) throw new NotFoundException('User not found');
 
-      if (isOrder) {
-        surname = user.l_name ?? null;
-        forename = user.f_name ?? null;
-        email = user.email ?? null;
-        mobile = user.phone ?? null;
 
-        const defaultAddr = user.address?.find(a => a.is_default === 'Y');
-        address = defaultAddr?.address ?? null;
-        city = defaultAddr?.city ?? null;
-      }
     }
 
     // Instantiate payment
@@ -282,10 +271,6 @@ export class PaymentsService {
       const bundle = await this.bundlePackageRepository.findOne({ where: { id: data_id } });
       if (!bundle) throw new NotFoundException('Bundle not found');
       payment.amount = bundle.price;
-    } else if (data_type === DATA_TYPE.ORDER_PAYMENT) {
-      const order = await this.orderRepository.findOne({ where: { id: data_id } });
-      if (!order) throw new NotFoundException('Order not found');
-      payment.amount = order.total;
     } else {
       throw new BadRequestException('Invalid data_type');
     }
@@ -293,7 +278,7 @@ export class PaymentsService {
     // Common fields
     payment.reference_number = `REF-${Date.now()}`;
     payment.return_url = return_url_base ?? null;
-    payment.txn_type = isOrder ? 'CUSTOMER' : 'ADMIN';
+    payment.txn_type = 'ADMIN';
 
     // For CARD: populate payer fields (optional but nice to have)
     if (payment_method === PAYMENT_METHOD.CARD) {
@@ -473,7 +458,7 @@ export class PaymentsService {
       case DATA_TYPE.SUBSCRIPTION_PAYMENT:
       case DATA_TYPE.SUBSCRIPTION_UPGRADE: {
         const subscription = await this.subscriptionPlanRepository.findOne({
-          where: { id: payment.data_id },
+          where: { id: payment.data_id }, relations: ['plan_features', 'plan_features.feature'],
         });
         result.subscription = subscription;
         break;
@@ -514,6 +499,7 @@ export class PaymentsService {
     paymentId: number,
     status: PAYMENT_STATUS_METHOD,
     payment_reject_note?: string,
+    user?: { role: string; roleType: string },
   ): Promise<any> {
     const payment = await this.paymentRepository.findOne({
       where: { id: paymentId },
@@ -522,9 +508,12 @@ export class PaymentsService {
 
     if (!payment) throw new NotFoundException('Payment not found');
 
-    // if (payment.payment_method === PAYMENT_METHOD.CARD) {
-    //   throw new BadRequestException('Manual approval is not allowed for CARD payments');
-    // }
+    if (payment.data_type === DATA_TYPE.ORDER_PAYMENT) {
+      if (user?.role !== 'admin' || user.roleType !== 'admin')
+        throw new ForbiddenException();
+      if (payment.payment_method === PAYMENT_METHOD.CASH)
+        throw new BadRequestException('Confirm COD payments from the order after handover');
+    }
 
     if (payment.payment_status !== PAYMENT_STATUS_METHOD.PENDING) {
       throw new BadRequestException('Payment is already processed');
@@ -554,7 +543,7 @@ export class PaymentsService {
       payment.payment_reject_note = payment_reject_note ?? null;
       actionMessage = 'Payment rejected';
 
-      // Handle ORDER_PAYMENT rejections (restore cart + stock)
+      // A payment decision changes the payment state only.
       if (payment.data_type === DATA_TYPE.ORDER_PAYMENT) {
         const order = await this.orderRepository.findOne({
           where: { id: payment.data_id },
@@ -563,13 +552,8 @@ export class PaymentsService {
         if (order) {
             // 1. Update order payment status
             order.payment_status = PAYMENT_STATUS.UNPAID;
-            await this.orderRepository.save(order);
+            await this.orderRepository.update(order.id, {payment_status: order.payment_status});
 
-            // 2. Return products back to cart
-            await this.returnProductsToCart(order.id, payment.user.id);
-
-            // 3. Restore product stock
-            await this.restoreProductStock(order);
           }
       }
     }
@@ -593,12 +577,12 @@ export class PaymentsService {
       payment.is_processed = 'Y';
     }
     else if (payment.data_type === DATA_TYPE.SUBSCRIPTION_PAYMENT) {
-      await this.vendorRepository.update(payment.vendor.id, { billing_date: new Date() });
+      await this.vendorRepository.update(payment.vendor.id, { billing_date: new Date(), is_subscription_expired: 'N' });
       payment.is_processed = 'Y';
     }
     else if (payment.data_type === DATA_TYPE.SUBSCRIPTION_UPGRADE) {
       await this.vendorService.changeSubscriptionPlan(payment.vendor.id, payment.data_id);
-      await this.vendorRepository.update(payment.vendor.id, { billing_date: new Date() });
+      await this.vendorRepository.update(payment.vendor.id, { billing_date: new Date(), is_subscription_expired: 'N' });
       payment.is_processed = 'Y';
     }
     else if (payment.data_type === DATA_TYPE.ORDER_PAYMENT) {
@@ -606,7 +590,7 @@ export class PaymentsService {
       if (!order) throw new NotFoundException('Order not found for payment');
 
       order.payment_status = PAYMENT_STATUS.PAID;
-      await this.orderRepository.save(order);
+      await this.orderRepository.update(order.id, {payment_status: order.payment_status});
 
       payment.is_processed = 'Y';
     }
@@ -632,6 +616,9 @@ export class PaymentsService {
     });
 
     if (!payment) throw new NotFoundException('Payment not found for given trId/merchantRID');
+
+    if (payment.payment_method === PAYMENT_METHOD.CASH)
+      throw new BadRequestException('Cash payments cannot use gateway callbacks');
 
     const extRefId = process.env.MARKSPAY_EXT_REF_ID || '1';
 
@@ -670,118 +657,13 @@ export class PaymentsService {
         });
         if (order) {
           order.payment_status = PAYMENT_STATUS.UNPAID;
-          await this.orderRepository.save(order);
-          await this.returnProductsToCart(order.id, payment.user.id);
-          await this.restoreProductStock(order);
+          await this.orderRepository.update(order.id, {payment_status: order.payment_status});
         }
       }
     }
 
     await this.paymentRepository.save(payment);
     return isSuccess;
-  }
-
-  // async paymentUpdate(body: any) {
-  //   if (body) {
-  //     console.log(body.req_reference_number)
-  //     const payment = await this.paymentRepository.findOne({
-  //       where: {reference_number: body.req_reference_number},
-  //       relations: ['vendor', 'user'],
-  //     });
-  //     if (!payment) {
-  //       throw new NotFoundException('Payment not found for reference number');
-  //     }
-
-  //     payment.is_checked = 'Y';
-  //     payment.bank_ref_id = body.transaction_id;
-
-  //     if (body.decision && body.decision == 'ACCEPT') {
-  //       payment.payment_status = PAYMENT_STATUS_METHOD.SUCCESS;
-  //       await this.processSuccessfulPayment(payment);
-  //     } else {
-  //       payment.payment_status = PAYMENT_STATUS_METHOD.FAILED;
-  //       payment.payment_reject_note = body.message;
-
-  //       if (payment.data_type === DATA_TYPE.ORDER_PAYMENT) {
-  //         const order = await this.orderRepository.findOne({
-  //           where: { id: payment.data_id },
-  //           relations: ['orderProducts', 'orderProducts.product', 'orderProducts.productAttributeCombination'],
-  //         });
-  //         if (order) {
-  //           // 1. Update order payment status
-  //           order.payment_status = PAYMENT_STATUS.UNPAID;
-  //           await this.orderRepository.save(order);
-
-  //           // 2. Return products back to cart
-  //           await this.returnProductsToCart(order.id, payment.user.id);
-
-  //           // 3. Restore product stock
-  //           await this.restoreProductStock(order);
-  //         }
-  //       }
-  //     }
-  //     await this.paymentRepository.save(payment);
-
-
-  //   }
-
-  // }
-
-  private async returnProductsToCart(orderId: number, userId: number) {
-    console.log('returnProductsToCart called with orderId:', orderId, 'and userId:', userId);
-    const order = await this.orderRepository.findOne({
-      where: { id: orderId },
-      relations: ['orderProducts', 'orderProducts.product', 'orderProducts.productAttributeCombination'],
-    });
-
-    if (!order) {
-      throw new NotFoundException('Order not found');
-    }
-
-    for (const orderProduct of order.orderProducts) {
-      console.log(`Processing order product with ID: ${orderProduct.id}`);
-      const product = await this.productRepository.findOne({ where: { id: orderProduct.product.original_product_id } });
-      console.log(`Product found: ${product ? 'Yes' : 'No'}`);
-      console.log("Product:", product);
-      if (!product) {
-        console.warn(`Skipping product ID ${orderProduct.product.id} because it no longer exists`);
-        continue;
-      }
-
-      const addCartDto: AddCartDto = {
-        user_id: userId,
-        product_id: orderProduct.product.original_product_id,
-        qty: orderProduct.qty,
-        variation_id: orderProduct.productAttributeCombination?.original_variation_id ?? null,
-      };
-
-      await this.cartService.add(addCartDto);
-    }
-  }
-
-  private async restoreProductStock(order: Orders) {
-    console.log('restoreProductStock called with order:', order);
-    for (const orderProduct of order.orderProducts) {
-      if (orderProduct.productAttributeCombination) {
-        // Restore variation stock
-        const variation = await this.productAttributeCombinationRepository.findOne({
-          where: { id: orderProduct.productAttributeCombination.original_variation_id },
-        });
-        if (variation) {
-          variation.stock += orderProduct.qty;
-          await this.productAttributeCombinationRepository.save(variation);
-        }
-      }
-
-      // Restore product stock
-      const product = await this.productRepository.findOne({
-        where: { id: orderProduct.product.original_product_id },
-      });
-      if (product) {
-        product.current_stock += orderProduct.qty;
-        await this.productRepository.save(product);
-      }
-    }
   }
 
   async exportCardPaymentsToExcel(start_date: string, end_date: string, res: any): Promise<void> {

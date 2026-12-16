@@ -1,4 +1,3 @@
-import { Shop } from 'src/shop/entities/shop.entity';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Category } from 'src/category/entities/category.entity';
@@ -139,10 +138,8 @@ export class SearchDataService {
     const tree = await this.searchTree();
     const query = this.productRepository
       .createQueryBuilder('product')
-      .innerJoin('wholesale_listing', 'listing', 'listing.product_id = product.id AND listing.published = 1')
-        .innerJoin(Shop, 'shop', 'shop.id = listing.shop_id')
+      .innerJoin('product.shop', 'shop')
       .innerJoin('shop.vendor', 'vendor')
-      .leftJoin('product.product_type', 'productType')
       .select('product.categoryId', 'categoryId')
       .addSelect('product.subCategoryId', 'subCategoryId')
       .addSelect('product.subSubCategoryId', 'subSubCategoryId')
@@ -154,12 +151,6 @@ export class SearchDataService {
         approved: IS_APPROVED_METHOD.APPROVED,
       })
       .distinct(true);
-
-    if (filter.product_type) {
-      const typeName =
-        filter.product_type === 'PHYSICAL' ? 'Physical' : 'Service';
-      query.andWhere('productType.name = :typeName', { typeName });
-    }
 
     const rows = await query.getRawMany<ProductCategoryRow>();
     const matches = this.mapProductRowsToTree(rows, tree);
@@ -230,7 +221,6 @@ export class SearchDataService {
 
     const rows = await this.productRepository
       .createQueryBuilder('product')
-      .innerJoin('wholesale_listing', 'listing', 'listing.product_id = product.id AND listing.published = 1')
       .select('product.categoryId', 'categoryId')
       .addSelect('product.subCategoryId', 'subCategoryId')
       .addSelect('product.subSubCategoryId', 'subSubCategoryId')

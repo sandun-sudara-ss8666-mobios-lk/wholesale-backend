@@ -1,4 +1,3 @@
-import { Shop } from 'src/shop/entities/shop.entity';
 import {
   BadRequestException,
   Injectable,
@@ -231,8 +230,7 @@ export class SubSubCategoryService {
     if (vendor_id) {
       query
         .innerJoin('ssc.products', 'product')
-        .innerJoin('wholesale_listing', 'listing', 'listing.product_id = product.id AND listing.published = 1')
-        .innerJoin(Shop, 'shop', 'shop.id = listing.shop_id')
+        .innerJoin('product.shop', 'shop')
         .andWhere('shop.vendor = :vendorId', { vendorId: vendor_id })
         .andWhere('product.is_deleted = false');
     }

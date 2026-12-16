@@ -1,5 +1,3 @@
-import { UseGuards } from '@nestjs/common';
-import { WholesaleManagementGuard } from 'src/auth/guards/wholesale-management.guard';
 import {Controller, Get, Post, Body, HttpStatus, Res,} from '@nestjs/common';
 import {AttributeService} from './attribute.service';
 import {CreateAttributeDto} from './dto/create-attribute.dto';
@@ -12,8 +10,7 @@ export class AttributeController {
     constructor(private readonly attributeService: AttributeService) {
     }
 
-    @UseGuards(WholesaleManagementGuard)
-  @Post('create')
+    @Post('create')
     async create(@Body() createAttributeDto: CreateAttributeDto) {
 
         try {
@@ -122,8 +119,7 @@ export class AttributeController {
   }
 
 
-    @UseGuards(WholesaleManagementGuard)
-  @Post('update')
+    @Post('update')
     async update(@Body() updateAttributeDto: UpdateAttributeDto) {
 
         try {
@@ -145,8 +141,7 @@ export class AttributeController {
         }
     }
 
-    @UseGuards(WholesaleManagementGuard)
-  @Post('delete')
+    @Post('delete')
     async remove(@Body() updateAttributeDto: UpdateAttributeDto) {
         try {
             return handleApiResponse(

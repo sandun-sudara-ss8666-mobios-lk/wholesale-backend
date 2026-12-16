@@ -1,35 +1,38 @@
 import {
   Column,
-  Entity, Index, JoinTable, ManyToOne, OneToMany,
+  Entity,
+  Index,
+  ManyToOne,
+  OneToMany,
   PrimaryGeneratedColumn,
-
 } from 'typeorm';
-import {Auditable} from "../../common/base-entity";
-import {ProductAttributeCombination} from "../../product-attribute-combination/entities/product-attribute-combination.entity";
-import {AttributeValue} from "../../attribute-value/entities/attribute-value.entity";
-import {Shop} from "../../shop/entities/shop.entity";
-import {Brand} from "../../brand/entities/brand.entity";
-import {SubSubCategory} from "../../sub-sub-category/entities/sub-sub-category.entity";
-import {SubCategory} from "../../sub-category/entities/sub-category.entity";
-import {Category} from "../../category/entities/category.entity";
-import {ProductType} from "../../product-type/entities/product-type.entity";
-import {ProductImage} from "../../product-image/entities/product-image.entity";
+import { Auditable } from '../../common/base-entity';
+import { Shop } from '../../shop/entities/shop.entity';
+import { Brand } from '../../brand/entities/brand.entity';
+import { SubSubCategory } from '../../sub-sub-category/entities/sub-sub-category.entity';
+import { SubCategory } from '../../sub-category/entities/sub-category.entity';
+import { Category } from '../../category/entities/category.entity';
+import { ProductImage } from '../../product-image/entities/product-image.entity';
 import { Review } from 'src/review/entities/review.entity';
-import {OrderProduct} from "../../order-product/entities/order-product.entity";
-import {SubSubSubCategory} from "../../sub-sub-sub-category/entities/sub-sub-sub-category.entity";
-import { BOOLEAN_TYPE, DISCOUNTMETHOD, IS_APPROVED_METHOD, TAXMODEL } from 'src/utils/types';
-import {CartProduct} from "../../cart/entities/cart-product.entity";
+import { OrderProduct } from '../../order-product/entities/order-product.entity';
+import { SubSubSubCategory } from '../../sub-sub-sub-category/entities/sub-sub-sub-category.entity';
+import {
+  BOOLEAN_TYPE,
+  DISCOUNTMETHOD,
+  IS_APPROVED_METHOD,
+  TAXMODEL,
+} from 'src/utils/types';
+import { CartProduct } from '../../cart/entities/cart-product.entity';
 import { WishListProduct } from 'src/wish-list/entities/wish-list-product.entity';
 import { QuotationItem } from 'src/quotation-cart/entities/quotation-item.entity';
-import {QuotationRequestsProduct} from "../../quotation-requests-product/entities/quotation-requests-product.entity";
-import { ProductSpecification } from 'src/product_specification/entities/product_specification.entity';
+import { QuotationRequestsProduct } from '../../quotation-requests-product/entities/quotation-requests-product.entity';
 import { BundleProduct } from 'src/bundle-product/entities/bundle-product.entity';
 import { ProductAttributeCombinationHistory } from './product-attribute-combination-history.entity';
 import { AttributeValueHistory } from './attribute-value-history.entity';
 import { ProductSpecificationHistory } from './product_specification_history.entity';
 
 @Entity('product_history')
-export class ProductHistory extends Auditable{
+export class ProductHistory extends Auditable {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
@@ -86,13 +89,13 @@ export class ProductHistory extends Auditable{
 
   @Index()
   @Column({ type: 'int' })
-  order_count : number;
+  order_count: number;
 
   @Column({ type: 'float', default: 0, nullable: true })
   average_rating: number;
 
   @Column({ type: 'int', default: 0 })
-  review_count : number;
+  review_count: number;
 
   @Column({ type: 'double' })
   tax: number;
@@ -142,7 +145,7 @@ export class ProductHistory extends Auditable{
   @Column({ type: 'varchar', length: 191 })
   meta_image: string;
 
-  @Column({ type: 'tinyint', width: 1,default:0 })
+  @Column({ type: 'tinyint', width: 1, default: 0 })
   request_status: number;
 
   @Column({ type: 'text' })
@@ -166,10 +169,8 @@ export class ProductHistory extends Auditable{
   @Column({ type: 'boolean', default: true })
   is_show_stock: boolean;
 
-
   @Column({ type: 'boolean', default: false })
   is_shipping_available: boolean;
-
 
   @Column({ type: 'boolean', default: false })
   is_pickup_available: boolean;
@@ -185,9 +186,6 @@ export class ProductHistory extends Auditable{
 
   @Column({ nullable: true })
   original_product_id: string;
-
-  @ManyToOne(() => ProductType, (obj) => obj.products)
-  product_type: ProductType;
 
   @ManyToOne(() => Category, (obj) => obj.products)
   category: Category;
@@ -207,7 +205,10 @@ export class ProductHistory extends Auditable{
   @ManyToOne(() => Shop, (obj) => obj.products)
   shop: Shop;
 
-  @OneToMany(() => ProductAttributeCombinationHistory, (combination) => combination.product)
+  @OneToMany(
+    () => ProductAttributeCombinationHistory,
+    (combination) => combination.product,
+  )
   combination: ProductAttributeCombinationHistory[];
 
   @OneToMany(() => ProductImage, (obj) => obj.product)

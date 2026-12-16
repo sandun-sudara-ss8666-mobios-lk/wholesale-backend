@@ -1,13 +1,7 @@
 {
   "id": "mobios-marketplace-env",
-  "name": "Wholesale Backend - Local Environment",
+  "name": "Marketplace Backend - Local Environment",
   "values": [
-    {
-      "key": "main_vendor_password",
-      "value": "",
-      "type": "secret",
-      "enabled": true
-    },
     {
       "key": "baseUrl",
       "value": "http://localhost:9001/api/v1",
@@ -96,36 +90,6 @@
     {
       "key": "syncUpdatedAfter",
       "value": "2026-10-22T00:00:00.000Z",
-      "enabled": true
-    },
-    {
-      "key": "shop_id",
-      "value": "1",
-      "enabled": true
-    },
-    {
-      "key": "shop_slug",
-      "value": "gift-shop",
-      "enabled": true
-    },
-    {
-      "key": "wholesale_product_id",
-      "value": "",
-      "enabled": true
-    },
-    {
-      "key": "wholesale_variant_id",
-      "value": "1",
-      "enabled": true
-    },
-    {
-      "key": "notification_id",
-      "value": "1",
-      "enabled": true
-    },
-    {
-      "key": "quote_token",
-      "value": "",
       "enabled": true
     }
   ],

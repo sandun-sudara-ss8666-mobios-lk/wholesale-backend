@@ -12,6 +12,12 @@ import { ProductAttributeCombinationHistory } from "src/product-history/entities
 export class OrderProduct {
 
 
+    @Column('decimal', {precision: 15, scale: 2})
+    wholesale_unit_charge: number;
+
+    @Column({default: 0})
+    hold_stock: number;
+
     @PrimaryGeneratedColumn()
     id: number;
 

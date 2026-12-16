@@ -208,41 +208,6 @@ export class RefundRequestService {
       throw new NotFoundException('Refund request not found');
     }
 
-    // Only increment stock if transitioning to APPROVED for the first time
-    if (
-      refundRequest.status !== REFUND_REQUEST_STATUS.APPROVED &&
-      createRefundRequestDto.status === REFUND_REQUEST_STATUS.APPROVED
-    ) {
-      const orderProduct = refundRequest.order_product;
-      const qty = orderProduct?.qty || 1;
-      const originalProductId = orderProduct?.product?.original_product_id;
-      const originalVariationId = orderProduct?.productAttributeCombination?.original_variation_id;
-
-      // 1. Increment live product stock
-      if (originalProductId) {
-        await this.productRepository.increment(
-          { id: originalProductId },
-          'current_stock',
-          qty,
-        );
-      }
-
-      // 2. Increment variation stock (if this was a variation product)
-      if (originalVariationId) {
-        await this.productAttributeCombinationRepository.increment(
-          { id: originalVariationId },
-          'stock',
-          qty,
-        );
-      }
-
-      // 3. Mark the order product as RETURNED
-      if (orderProduct) {
-        orderProduct.status = ORDER_STATUS.RETURNED;
-        await this.orderProductRepository.save(orderProduct);
-      }
-    }
-
     refundRequest.status = createRefundRequestDto.status;
     refundRequest.vendor_remark = createRefundRequestDto.vendor_remark || null;
     applyAudit(refundRequest, user, false);

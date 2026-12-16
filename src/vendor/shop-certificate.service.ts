@@ -19,6 +19,12 @@ export class ShopCertificateService {
     private readonly config: ConfigService,
   ) {}
 
+  isEnabled(): boolean {
+    const raw = this.config.get<string | boolean>('DOMAIN_API_ENABLED');
+    if (typeof raw === 'boolean') return raw;
+    return typeof raw === 'string' && raw.trim().toLowerCase() === 'true';
+  }
+
   domain(slug: string): string {
     if (
       typeof slug !== 'string' ||
@@ -49,6 +55,7 @@ export class ShopCertificateService {
   }
 
   async refresh(shop: Shop): Promise<Shop> {
+    if (!this.isEnabled()) return shop;
     // Derive and check the current hostname every time; saved progress is never proof of readiness.
     const domain = this.domain(shop.slug);
     const key = this.config.get<string>('DOMAIN_API_KEY');
@@ -106,6 +113,7 @@ export class ShopCertificateService {
 
   async assertReady(shop: Shop): Promise<void> {
     if (!shop) throw new BadRequestException('Vendor shop is missing.');
+    if (!this.isEnabled()) return;
     await this.refresh(shop);
     if (shop.certificate_status !== 'finished') {
       throw new ConflictException(

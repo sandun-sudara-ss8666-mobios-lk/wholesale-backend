@@ -1,7 +1,3 @@
-import { UnifiedRolesGuard } from 'src/auth/guards/unified-roles.guard';
-import { Roles } from 'src/auth/decorators/roles.decorator';
-import { ForbiddenException } from '@nestjs/common';
-import { WholesaleManagementGuard } from 'src/auth/guards/wholesale-management.guard';
 /* eslint-disable prettier/prettier */
 /* eslint-disable @typescript-eslint/no-unused-vars */
 /* eslint-disable prettier/prettier */
@@ -44,9 +40,10 @@ import { ServiceProviderService } from 'src/service-provider/service-provider.se
 export class VendorController {
   constructor(private readonly vendorService: VendorService) {}
 
-  @UseGuards(WholesaleManagementGuard)
+  @UseGuards(AdminJwtGuard)
   @Post('admin/register')
   async createBySuperAdmin(@Req() req: any, @Body() input: RegisterVendorDto) {
+    this.vendorService.assertSuperAdmin(req.user);
     const payload = await this.vendorService.createVendor({ ...input, is_admin: 'Y' }, false, 'super-admin');
     return handleApiResponse('Vendor registered successfully', HttpStatus.CREATED, payload, null);
   }
@@ -60,7 +57,6 @@ export class VendorController {
   }
 
   @Public()
-  @UseGuards(WholesaleManagementGuard)
   @Post('register')
   async createAdmin(@Body() registerVendorDto: RegisterVendorDto) {
     try {
@@ -82,15 +78,10 @@ export class VendorController {
     }
   }
 
-  @UseGuards(UnifiedRolesGuard)
-  @Roles('admin', 'vendor')
   @Post('update-basic-details')
-  async updateVendorDetails(@Req() req: any, 
+  async updateVendorDetails(
     @Body() updateVendorDetailsDto: UpdateVendorDto,
   ) {
-    if (req.user.role === 'vendor' && (req.user.roleType !== 'vendor' || Number(req.body.id) !== Number(req.user.id))) {
-      throw new ForbiddenException('Select your own shop.');
-    }
     try {
       const payload = await this.vendorService.updateVendorDetails(updateVendorDetailsDto);
       return handleApiResponse(
@@ -110,15 +101,10 @@ export class VendorController {
     }
   }
 
-  @UseGuards(UnifiedRolesGuard)
-  @Roles('admin', 'vendor')
   @Post('update-password')
-  async updateVendorPassword(@Req() req: any, 
+  async updateVendorPassword(
     @Body() updateVendorPasswordDto: UpdateVendorPasswordDto,
   ) {
-    if (req.user.role === 'vendor' && (req.user.roleType !== 'vendor' || Number(req.body.id) !== Number(req.user.id))) {
-      throw new ForbiddenException('Select your own shop.');
-    }
     try {
       await this.vendorService.updateVendorPassword(updateVendorPasswordDto);
       return handleApiResponse(
@@ -138,7 +124,6 @@ export class VendorController {
     }
   }
 
-  @UseGuards(WholesaleManagementGuard)
   @Post('update-password-by-admin')
   async updateVendorPasswordByAdmin(
     @Body() updateVendorPasswordDto: UpdateVendorPasswordDto,
@@ -163,15 +148,10 @@ export class VendorController {
   }
 
 
-  @UseGuards(UnifiedRolesGuard)
-  @Roles('admin', 'vendor')
   @Post('update_bank_details')
-  async updateBankDetails(@Req() req: any, 
+  async updateBankDetails(
     @Body() updateBankDetailsDto: UpdateBankDetailsDto
   ) {
-    if (req.user.role === 'vendor' && (req.user.roleType !== 'vendor' || Number(req.body.vendor_id) !== Number(req.user.id))) {
-      throw new ForbiddenException('Select your own shop.');
-    }
     try {
       const payload = await this.vendorService.updateBankDetails(updateBankDetailsDto);
       return handleApiResponse(
@@ -198,27 +178,11 @@ export class VendorController {
     @Body('vendor_id', ParseIntPipe) vendorId: number,
     @Body('status') status: string
   ): Promise<any> {
-    try {
-      this.vendorService.assertSuperAdmin(req.user);
-      const payload = await this.vendorService.updateVendorStatus(vendorId, status);
-      return handleApiResponse(
-        'Vendor status updated successfully',
-        HttpStatus.OK,
-        payload,
-        null,
-      );
-    } catch (error) {
-      console.error('Error updating vendor status:', error);
-      return handleApiResponse(
-        'Failed to update vendor status',
-        HttpStatus.INTERNAL_SERVER_ERROR,
-        null,
-        error,
-      );
-    }
+    this.vendorService.assertSuperAdmin(req.user);
+    const payload = await this.vendorService.updateVendorStatus(vendorId, status);
+    return handleApiResponse('Vendor status updated successfully', HttpStatus.OK, payload, null);
   }
 
-  @UseGuards(WholesaleManagementGuard)
   @Post('trust/update')
   async updateVendorTrust(
     @Req() req: any,
@@ -244,7 +208,6 @@ export class VendorController {
     }
   }
 
-  @UseGuards(WholesaleManagementGuard)
   @Post('verify/update')
   async updateVendorVerify(
     @Body('vendor_id') vendorId: number,
@@ -270,7 +233,6 @@ export class VendorController {
   }
 
 
-  @UseGuards(WholesaleManagementGuard)
   @Post('list')
   async getVendorsList(@Body() vendorDto: VendorDto) {
     try {
@@ -355,7 +317,6 @@ export class VendorController {
     }
   }
 
-  @UseGuards(WholesaleManagementGuard)
   @Post('subscription/change')
   async changeSubscriptionPlan(@Body('vendor_id') vendor_id: number,@Body('subscription_plan_id') subscription_plan_id: number) {
     try {
@@ -377,7 +338,6 @@ export class VendorController {
     }
   }
 
-  @UseGuards(WholesaleManagementGuard)
   @Post('bundle/add')
   async addBundlePackage(@Body('vendor_id') vendor_id: number,@Body('bundle_package_id') bundle_package_id: number) {
     try {
@@ -399,13 +359,8 @@ export class VendorController {
     }
   }
 
-  @UseGuards(UnifiedRolesGuard)
-  @Roles('admin', 'vendor')
   @Post('bundle/view')
-  async getVendorBundles(@Req() req: any, @Body('vendor_id') vendor_id: number) {
-    if (req.user.role === 'vendor' && (req.user.roleType !== 'vendor' || Number(req.body.vendor_id) !== Number(req.user.id))) {
-      throw new ForbiddenException('Select your own shop.');
-    }
+  async getVendorBundles(@Body('vendor_id') vendor_id: number) {
     try {
       const payload = await this.vendorService.getVendorBundles(vendor_id);
       return handleApiResponse(
@@ -441,7 +396,6 @@ export class VendorController {
     return this.vendorService.findAll();
   }
 
-  @UseGuards(WholesaleManagementGuard)
   @Post('list')
   async listVendors(@Body() vendorDto: VendorDto) {
     try {
@@ -463,7 +417,6 @@ export class VendorController {
     }
   }
 
-  @UseGuards(WholesaleManagementGuard)
   @Post('export')
   async exportVendorsToExcel(
     @Body() vendorDto: VendorDto, 
@@ -489,7 +442,6 @@ export class VendorController {
   }
 
 
-  @UseGuards(WholesaleManagementGuard)
   @Post('search')
   async searchAll(@Body() vendorDto: VendorDto) {
     try {
@@ -511,7 +463,6 @@ export class VendorController {
     }
   }
 
-  @UseGuards(WholesaleManagementGuard)
   @Post('subscription/list')
   async getVendorsWithSubscription(@Body() vendorDto: VendorDto) {
     try {
@@ -533,16 +484,11 @@ export class VendorController {
     }
   }
 
-  @UseGuards(UnifiedRolesGuard)
-  @Roles('admin', 'vendor')
   @Post('available/product-counts')
-  async getAvailableProductAndServiceCounts(@Req() req: any, 
+  async getAvailableProductAndServiceCounts(
     @Body('vendor_id') vendor_id: number,
     @Body('type') type: BUNDLE_TYPE,
   ) {
-    if (req.user.role === 'vendor' && (req.user.roleType !== 'vendor' || Number(req.body.vendor_id) !== Number(req.user.id))) {
-      throw new ForbiddenException('Select your own shop.');
-    }
     try {
       const payload = await this.vendorService.getAvailableProductAndServiceCounts(vendor_id, type);
       return handleApiResponse(
@@ -562,13 +508,8 @@ export class VendorController {
     }
   }
 
-  @UseGuards(UnifiedRolesGuard)
-  @Roles('admin', 'vendor')
   @Post('preview-token/generate')
-  async generatePreviewToken(@Req() req: any, @Body('vendor_id') vendor_id: number) {
-    if (req.user.role === 'vendor' && (req.user.roleType !== 'vendor' || Number(req.body.vendor_id) !== Number(req.user.id))) {
-      throw new ForbiddenException('Select your own shop.');
-    }
+  async generatePreviewToken(@Body('vendor_id') vendor_id: number) {
     try {
       const payload = await this.vendorService.generatePreviewToken(vendor_id);
       return handleApiResponse(
@@ -609,13 +550,8 @@ export class VendorController {
     }
   }
 
-  @UseGuards(UnifiedRolesGuard)
-  @Roles('admin', 'vendor')
   @Post('set-template')
-  async setVendorTemplate(@Req() req: any, @Body('vendor_id') vendor_id: number, @Body('template_id') template_id: number) {
-    if (req.user.role === 'vendor' && (req.user.roleType !== 'vendor' || Number(req.body.vendor_id) !== Number(req.user.id))) {
-      throw new ForbiddenException('Select your own shop.');
-    }
+  async setVendorTemplate(@Body('vendor_id') vendor_id: number, @Body('template_id') template_id: number) {
     try {
       const payload = await this.vendorService.setVendorTemplate(vendor_id, template_id);
       return handleApiResponse(

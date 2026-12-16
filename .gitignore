@@ -55,7 +55,6 @@ pids
 # Diagnostic reports (https://nodejs.org/api/report.html)
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
-package-lock.json
 
 # Agent file
 .agent
@@ -67,3 +66,5 @@ AGENTS.md
 # Local implementation documentation
 /docs/*
 !/docs/wholesale-api-contract.md
+!/docs/README-order-and-report-api.md
+!/docs/README-report-catalogue.md

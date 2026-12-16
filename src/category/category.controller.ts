@@ -1,4 +1,3 @@
-import { WholesaleManagementGuard } from 'src/auth/guards/wholesale-management.guard';
 /* eslint-disable prettier/prettier */
 /* eslint-disable @typescript-eslint/no-unused-vars */
 /* eslint-disable prettier/prettier */
@@ -24,7 +23,6 @@ export class CategoryController {
   constructor(private readonly categoryService: CategoryService) {}
 
   @UseGuards(AdminJwtGuard)
-  @UseGuards(WholesaleManagementGuard)
   @Post('create')
   async createCateory(@Body() categoryDto: CategoryDto) {
     try {
@@ -48,7 +46,6 @@ export class CategoryController {
 
   // New Update Endpoint
   @UseGuards(AdminJwtGuard)
-  @UseGuards(WholesaleManagementGuard)
   @Post('update')
   async updateCategory(
     @Body('id') id: number,
@@ -77,7 +74,6 @@ export class CategoryController {
   }
 
   @UseGuards(AdminJwtGuard)
-  @UseGuards(WholesaleManagementGuard)
   @Post('delete')
   async deleteCategory(@Body('id') id: number) {
     try {

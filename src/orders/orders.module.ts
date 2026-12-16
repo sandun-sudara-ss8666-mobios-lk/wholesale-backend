@@ -1,3 +1,4 @@
+import { OrderDelivery } from './entities/order-delivery.entity';
 /* eslint-disable prettier/prettier */
 import { Module } from '@nestjs/common';
 import { OrdersService } from './orders.service';
@@ -20,7 +21,6 @@ import {Cart} from "../cart/entities/cart.entity";
 import {CartProduct} from "../cart/entities/cart-product.entity";
 import { PaymentsModule } from 'src/payments/payments.module';
 import { ProductHistoryModule } from 'src/product-history/product-history.module';
-import { IntegrationsModule } from 'src/integrations/integrations.module';
 import { MailModule } from 'src/mail/mail.module';
 import { UserModule } from 'src/user/user.module';
 
@@ -33,7 +33,7 @@ import { OfferModule } from 'src/offer/offer.module';
 @Module({
   imports: [
     TypeOrmModule.forFeature([
-      Orders,
+      Orders, OrderDelivery,
       ProductAttributeCombination,
       UserAddress,
       OrderProduct,
@@ -49,7 +49,6 @@ import { OfferModule } from 'src/offer/offer.module';
     VendorModule,
     PaymentsModule,
     ProductHistoryModule,
-    IntegrationsModule,
     MailModule,
     UserModule,
     MediaModule,

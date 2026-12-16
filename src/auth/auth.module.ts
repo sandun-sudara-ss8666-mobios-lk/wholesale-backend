@@ -14,10 +14,7 @@ import { VendorJwtStrategy } from './strategy/vendor-jwt.strategy';
 import { UserModule } from 'src/user/user.module';
 import { UserJwtStrategy } from './strategy/user-jwt.strategy';
 import { GuestJwtStrategy } from './strategy/guest-jwt.strategy';
-import { ProductTypeModule } from '../product-type/product-type.module';
-import { ProductTypeService } from '../product-type/product-type.service';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ProductType } from '../product-type/entities/product-type.entity';
 import { MailModule } from 'src/mail/mail.module';
 import { DeliveryOptionModule } from 'src/delivery-option/delivery-option.module';
 import { SubAdminModule } from 'src/sub_admin/sub_admin.module';
@@ -31,10 +28,9 @@ import { VendorGasStrategy } from './strategy/vendor-gas.strategy';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([ProductType, BundlePackage]),
+    TypeOrmModule.forFeature([BundlePackage]),
     ConfigurationModule,
     AdminModule,
-    ProductTypeModule,
     VendorModule,
     UserModule,
     AdminRoleModule,
@@ -85,7 +81,6 @@ import { VendorGasStrategy } from './strategy/vendor-gas.strategy';
   controllers: [AuthController],
   providers: [
     AuthService,
-    ProductTypeService,
     LocalStrategy,
     AdminJwtStrategy,
     VendorJwtStrategy,

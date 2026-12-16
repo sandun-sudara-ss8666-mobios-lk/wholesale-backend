@@ -37,7 +37,32 @@ export class MailService {
     });
   }
 
-    async sendSystemEmail(
+  async sendOrderSummaryEmail(
+    recipient: { email: string; name: string },
+    subject: string,
+    body: string,
+  ) {
+    await this.mailerService.sendMail({
+      to: recipient.email,
+      subject,
+      template: './order-summary',
+      context: { name: recipient.name, subject, body },
+    });
+  }
+
+  async sendAccountCredentialsEmail(
+    recipient: { email: string; name: string },
+    password: string,
+  ) {
+    await this.mailerService.sendMail({
+      to: recipient.email,
+      subject: 'Your customer account login details',
+      template: './account-credentials',
+      context: { name: recipient.name, email: recipient.email, password },
+    });
+  }
+
+  async sendSystemEmail(
       recipient: { email: string; name: string },
       subject: string,
       body: string,

@@ -1,4 +1,4 @@
-import { IsEnum, IsNumber, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsEnum, IsNumber, IsOptional, IsString } from 'class-validator';
 import { CLICKACTION } from 'src/utils/types';
 
 export class BannerDto {
@@ -19,6 +19,7 @@ export class BannerDto {
   url: string;
 
   @IsOptional()
+  @IsBoolean()
   is_active: boolean;
 
   @IsOptional()

@@ -26,11 +26,14 @@ export class Orders extends Auditable{
     @Column({ type: 'enum', enum: PAYMENT_STATUS, default: PAYMENT_STATUS.PENDING })
     payment_status: string;
 
-    @Column({ type: 'varchar', length: 100 })
+    @Column({ type: 'varchar', length: 100, unique: true, nullable: true })
     tracking_id: string;
 
-    @Column({ type: 'varchar', length: 50 })
+    @Column({ type: 'varchar', length: 50, unique: true })
     order_id: string;
+
+    @Column({type: 'varchar', length: 3})
+    currency: string;
 
     @Column({ type: 'double', precision: 15, scale: 2 })
     total: number;
@@ -44,13 +47,11 @@ export class Orders extends Auditable{
     @Column({ type: 'double', precision: 15, scale: 2, default: 0 })
     offer_discount_amount: number;
 
-    //koombiyo columns
-    @Column({ type: 'varchar', length: 50, nullable: true })
-    koombiyo_waybill: string;
+    @Column({ type: 'varchar', length: 50, nullable: true, unique: true })
+    waybill_number: string;
 
-    @Column({ type: 'varchar', length: 30, nullable: true })
-    delivery_provider: string;
-    //koombiyo columns
+    @Column({ type: 'json' })
+    status_history: {status: string; at: string; note?: string}[];
 
     // ── Guest Checkout Columns ─────────────────────────────────────────────
     @Column({ type: 'enum', enum: CHECKOUT_TYPE, default: CHECKOUT_TYPE.USER })

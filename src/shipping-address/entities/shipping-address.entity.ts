@@ -32,6 +32,12 @@ export class ShippingAddress extends Auditable {
     @Column({ type: 'varchar', length: 255 })
     address: string;
 
+    @Column({type: 'int', nullable: true})
+    district_id: number | string;
+
+    @Column({type: 'int', nullable: true})
+    city_id: number | string;
+
     @OneToMany(() => Orders, (o) => o.shippingAddress)
     orders: Orders[];
 

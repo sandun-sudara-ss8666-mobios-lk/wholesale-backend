@@ -1,13 +1,15 @@
 /* eslint-disable prettier/prettier */
 /* eslint-disable @typescript-eslint/no-unused-vars */
-import { IsNotEmpty, IsOptional, IsNumber, IsString, IsBoolean } from 'class-validator';
-import {VariationDto} from "./variation.dto";
-import {AttributeDto} from "./attribute.dto";
+import { IsBoolean, IsOptional } from 'class-validator';
 
 export class ProductDto {
 
   @IsOptional()
   shop_id: number;
+
+  @IsOptional()
+  @IsBoolean()
+  storefront?: boolean;
 
   @IsOptional()
   is_admin: string;
@@ -17,8 +19,6 @@ export class ProductDto {
   status: string;
   @IsOptional()
   vendor_id: number;
-  @IsOptional()
-  product_type_id: number;
   @IsOptional()
   category_id: number;
   @IsOptional()
@@ -63,8 +63,6 @@ export class ProductDto {
   @IsOptional()
   sub_admin_id: number;
 
-  @IsOptional()
-  product_type: string;
 
   @IsOptional()
   district: string;

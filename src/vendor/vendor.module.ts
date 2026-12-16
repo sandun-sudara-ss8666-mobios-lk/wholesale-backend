@@ -24,11 +24,13 @@ import { Product } from 'src/product/entities/product.entity';
 import { ShopDeliveryDistrict } from 'src/shop-delivery-districts/entities/shop-delivery-district.entity';
 import { TemplatePage } from 'src/template-page/entities/template-page.entity';
 import { Template } from 'src/template/entities/template.entity';
+import { VendorManagementController } from './vendor-management.controller';
+import { VendorManagementService } from './vendor-management.service';
 
 @Module({
   imports: [TypeOrmModule.forFeature([SubscriptionPlan, BundlePackageVendor, BundlePackage, Vendor, Shop, VendorBankDetails,Category, ShopBanner, BundleBanner, SubVendor, SubAdmin, BundleProduct, Product, ShopDeliveryDistrict, TemplatePage, Template]), ShopModule, MailModule, VendorReviewModule],
-  controllers: [VendorController],
-  providers: [ShopCertificateService, VendorService, ShopService, ShopBannerService],
+  controllers: [VendorController, VendorManagementController],
+  providers: [ShopCertificateService, VendorService, VendorManagementService, ShopService, ShopBannerService],
   exports: [VendorService],
 })
 export class VendorModule {}

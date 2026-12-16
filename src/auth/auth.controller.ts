@@ -144,7 +144,10 @@ export class AuthController {
         }
       }
 
-      const payload = await this.authService.interactiveVendorLogin(vendor, request);
+      const payload = await this.authService.generateTokenForVendor(vendor, request);
+      if (payload.access_token && vendor.roleType !== 'sub-vendor') {
+        Object.assign(payload, await this.authService.recordCatalogLogin(vendor.id));
+      }
 
       return handleApiResponse(
         'Vendor logged in successfully',

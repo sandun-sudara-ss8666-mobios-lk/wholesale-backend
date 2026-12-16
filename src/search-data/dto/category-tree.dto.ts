@@ -6,20 +6,11 @@ enum YesNo {
   N = 'N',
 }
 
-enum ProductTypeFilter {
-  PHYSICAL = 'PHYSICAL',
-  SERVICE = 'SERVICE',
-}
-
 export class CategoryTreeDto {
   @Transform(({ value }) => Number(value))
   @IsInt()
   @Min(1)
   vendor_id: number;
-
-  @IsOptional()
-  @IsEnum(ProductTypeFilter)
-  product_type?: ProductTypeFilter;
 
   @IsOptional()
   @IsEnum(YesNo)

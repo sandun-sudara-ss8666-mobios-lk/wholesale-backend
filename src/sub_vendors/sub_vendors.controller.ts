@@ -1,5 +1,3 @@
-import { UseGuards } from '@nestjs/common';
-import { WholesaleManagementGuard } from 'src/auth/guards/wholesale-management.guard';
 import {
   Controller,
   Get,
@@ -17,7 +15,6 @@ import { Public } from 'src/auth/decorators/public.decorator';
 import { handleApiResponse } from 'src/common/helpers/response.helper';
 import { STATUS } from 'src/utils/types';
 
-@UseGuards(WholesaleManagementGuard)
 @Controller('sub-vendors')
 export class SubVendorsController {
   constructor(private readonly subVendorsService: SubVendorsService) {}

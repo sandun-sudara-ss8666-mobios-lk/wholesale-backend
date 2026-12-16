@@ -1,4 +1,3 @@
-import { WholesaleManagementGuard } from 'src/auth/guards/wholesale-management.guard';
 import {
   Controller,
   Post,
@@ -18,7 +17,6 @@ export class SubSubSubCategoryController {
   constructor(private readonly subSubSubCategoryService: SubSubSubCategoryService) {}
 
   @UseGuards(AdminJwtGuard)
-  @UseGuards(WholesaleManagementGuard)
   @Post('create')
   async createSubSubSubCategory(@Body() subSubSubCategoryDto: SubSubSubCategoryDto) {
     try {
@@ -89,7 +87,6 @@ export class SubSubSubCategoryController {
   }
 
   @UseGuards(AdminJwtGuard)
-  @UseGuards(WholesaleManagementGuard)
   @Post('delete')
   async deleteSubSubSubCategory(@Body('id') id: number) {
     try {
@@ -112,7 +109,6 @@ export class SubSubSubCategoryController {
   }
 
   @UseGuards(AdminJwtGuard)
-  @UseGuards(WholesaleManagementGuard)
   @Post('update')
   async updateSubSubSubCategory(
     @Body('id') id: number,

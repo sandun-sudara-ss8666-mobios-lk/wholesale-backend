@@ -1,4 +1,3 @@
-import { WholesaleManagementGuard } from 'src/auth/guards/wholesale-management.guard';
 import {
   Body,
   Controller,
@@ -30,8 +29,7 @@ export class ExternalApiController {
     private readonly subAdminService: SubAdminService,
   ) {}
 
-  @UseGuards(WholesaleManagementGuard)
-  @Roles('admin', 'vendor')
+  @Roles('external_user')
   @Post('vendor/register')
   async createAdmin(@Body() registerVendorDto: RegisterVendorDto) {
     try {

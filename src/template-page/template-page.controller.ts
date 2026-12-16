@@ -25,7 +25,7 @@ export class TemplatePageController {
   constructor(private readonly templatePageService: TemplatePageService) {}
 
   @Post('create')
-  @Roles('admin', 'vendor')
+  @Roles('admin', 'vendor', 'user')
   async create(@Body() dto: CreateTemplatePageDto, @CurrentUser() user: any) {
     try {
       const payload = await this.templatePageService.create(dto, user);
