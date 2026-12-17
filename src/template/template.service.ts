@@ -40,6 +40,7 @@ export class TemplateService {
       template_code: trimmedTemplateCode || null,
       name: dto.name,
       description: dto.description || null,
+      demo_template_url: dto.demo_template_url || null,
       isActive: false, // Explicitly set isActive to false on creation
     });
 
@@ -145,6 +146,10 @@ export class TemplateService {
 
     if (dto.description !== undefined) {
       template.description = dto.description;
+    }
+
+    if (dto.demo_template_url !== undefined) {
+      template.demo_template_url = dto.demo_template_url;
     }
 
     if (dto.isActive !== undefined) {
