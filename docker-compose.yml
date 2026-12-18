@@ -24,6 +24,8 @@ services:
   db:
     image: mysql:8.4
     container_name: wholesale-backend-db
+    ports:
+      - "127.0.0.1:3307:3306"
     environment:
       MYSQL_DATABASE: wholesale_backend_db
       MYSQL_USER: wholesale_backend_user
