@@ -1,0 +1,7 @@
+<h2 style="margin:0 0 10px;font-size:17px;color:#111827;">Items</h2>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 22px;border-collapse:collapse;font-size:14px;">
+  <tr><th align="left" class="email-border" style="padding:9px 4px;border-bottom:1px solid #e5e7eb;color:#6b7280;font-size:12px;">Product</th><th align="center" class="email-border" style="padding:9px 4px;border-bottom:1px solid #e5e7eb;color:#6b7280;font-size:12px;">Qty</th><th align="right" class="email-border" style="padding:9px 4px;border-bottom:1px solid #e5e7eb;color:#6b7280;font-size:12px;">Unit price</th><th align="right" class="email-border" style="padding:9px 4px;border-bottom:1px solid #e5e7eb;color:#6b7280;font-size:12px;">Line total</th></tr>
+  {{#each order.items}}
+  <tr><td class="email-border" style="padding:10px 4px;border-bottom:1px solid #e5e7eb;">{{name}}</td><td align="center" class="email-border" style="padding:10px 4px;border-bottom:1px solid #e5e7eb;">{{quantity}}</td><td align="right" class="email-border" style="padding:10px 4px;border-bottom:1px solid #e5e7eb;">{{unitPriceFormatted}}</td><td align="right" class="email-border" style="padding:10px 4px;border-bottom:1px solid #e5e7eb;font-weight:600;">{{lineTotalFormatted}}</td></tr>
+  {{/each}}
+</table>

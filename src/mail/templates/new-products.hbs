@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>New A2Z products</title></head>
+  <body style="margin:0;background:#f3f6f8;font-family:Arial,sans-serif;color:#17212b">
+    <main style="max-width:680px;margin:32px auto;padding:32px;background:#fff;border-radius:12px">
+      <div style="font-size:13px;font-weight:bold;letter-spacing:1px;color:#117a65">A2Z CATALOG</div>
+      <h1 style="font-size:25px;margin:14px 0">New products are available</h1>
+      <p>{{count}} product{{#if count}} update{{/if}} added to the catalog.</p>
+      <p>Hello {{name}},</p>
+      <p>New products have been added to the A2Z wholesale catalog. Take a look at the details below.</p>
+      {{#each products}}
+      <section style="border:1px solid #e1e8ed;border-radius:8px;padding:18px;margin:18px 0">
+        <h2 style="font-size:18px;margin:0 0 8px">{{title}}</h2>
+        {{#if description}}<p style="color:#52616b;line-height:1.5">{{description}}</p>{{/if}}
+        <table style="width:100%;border-collapse:collapse;font-size:14px">
+          <tr><td style="padding:6px 0;color:#66737d">Wholesale price</td><td style="padding:6px 0;text-align:right;font-weight:bold">LKR {{wholesale}}</td></tr>
+          <tr><td style="padding:6px 0;color:#66737d">Suggested retail price</td><td style="padding:6px 0;text-align:right">LKR {{retail}}</td></tr>
+          <tr><td style="padding:6px 0;color:#66737d">Available stock</td><td style="padding:6px 0;text-align:right">{{stock}}</td></tr>
+        </table>
+      </section>
+      {{/each}}
+      <p style="line-height:1.5">Sign in to your A2Z vendor account to browse the catalog and add products to your shop.</p>
+      <p style="margin-top:28px;color:#66737d;font-size:13px">A2Z</p>
+    </main>
+  </body>
+</html>

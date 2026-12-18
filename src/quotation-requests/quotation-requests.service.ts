@@ -15,7 +15,7 @@ import {ChatService} from "../chat-room/chat-room.service";
 import {CreateChatDto} from "../chat-room/dto/create-chat.dto";
 import {ChatType} from "../chat-room/entities/chat-room.entity";
 import { MailService } from 'src/mail/mail.service';
-import { QUOTATION_PRODUCT_STATUS, USER_TYPE } from 'src/utils/types';
+import { EMAIL_CONFIG_TYPE, QUOTATION_PRODUCT_STATUS, USER_TYPE } from 'src/utils/types';
 
 @Injectable()
 export class QuotationRequestsService {
@@ -538,7 +538,8 @@ export class QuotationRequestsService {
                 { email: vendor.email, name: vendor.f_name },
                 `Product Quotation Approved: ${quotationRequestProduct.product.name}`,
                 `The product "${quotationRequestProduct.product.name}" in quotation request #${quotationRequestProduct.quotationRequest.order_id} has been fully approved.`,
-                'You can now proceed with the next steps.'
+                'You can now proceed with the next steps.',
+                EMAIL_CONFIG_TYPE.NOTIFICATION,
             );
         }
         quotationRequestProduct.status = QUOTATION_PRODUCT_STATUS.ACCEPTED;
@@ -817,7 +818,8 @@ export class QuotationRequestsService {
         { email: vendor.email, name: shopName },
         'New Quotation Message Received',
         `You have received a new message from ${user?.f_name} ${user?.l_name}.`,
-        'Please log in to view and respond.'
+        'Please log in to view and respond.',
+        EMAIL_CONFIG_TYPE.NOTIFICATION,
       );
     }
 
@@ -826,7 +828,8 @@ export class QuotationRequestsService {
         { email: user.email, name: `${user.f_name} ${user.l_name}` },
         'New Quotation Message Received',
         `You have received a new message from ${vendor?.shop?.name || 'Vendor'}.`,
-        'Please check your quotation chat.'
+        'Please check your quotation chat.',
+        EMAIL_CONFIG_TYPE.NOTIFICATION,
       );
     }
   }

@@ -8,8 +8,10 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { Optional } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import { ProductSpecification } from '../product_specification/entities/product_specification.entity';
 import { randomUUID } from 'crypto';
@@ -27,6 +29,7 @@ import { AttributeValue } from '../attribute-value/entities/attribute-value.enti
 import { Attribute } from '../attribute/entities/attribute.entity';
 import { Shop } from '../shop/entities/shop.entity';
 import { Vendor } from '../vendor/entities/vendor.entity';
+import { MailService } from '../mail/mail.service';
 
 function amount(value: unknown, integer = false): number {
   if (
@@ -73,7 +76,12 @@ const masterStatus =
 
 @Injectable()
 export class CatalogService {
-  constructor(private readonly db: DataSource) {}
+  private readonly logger = new Logger(CatalogService.name);
+
+  constructor(
+    private readonly db: DataSource,
+    @Optional() private readonly mailService?: MailService,
+  ) {}
 
   async ownedShop(shopId: number, actor: any) {
     if (actor.roleType === 'sub-vendor') throw new ForbiddenException();
@@ -84,9 +92,14 @@ export class CatalogService {
     return shop;
   }
 
-  async write(body: any, id?: string, manager?: EntityManager) {
+  async write(
+    body: any,
+    id?: string,
+    manager?: EntityManager,
+    notifyVendors = true,
+  ) {
     const transactionHost = manager ?? this.db;
-    return transactionHost.transaction(async (tx) => {
+    const saved = await transactionHost.transaction(async (tx) => {
       const row = id ? await lockCatalog(tx, id) : tx.create(CatalogProduct);
       const previousStock = row.stock || 0,
         previousWholesale = row.wholesale ?? null;
@@ -171,6 +184,68 @@ export class CatalogService {
         );
       return row;
     });
+    if (!id && !manager && notifyVendors) {
+      await this.notifyVendorsOfNewProducts([saved]);
+    }
+    return saved;
+  }
+
+  async writeMany(products: any[]) {
+    if (!Array.isArray(products) || products.length === 0 || products.length > 500)
+      throw new BadRequestException('Upload must include between 1 and 500 products');
+    const created: Array<{ index: number; product: CatalogProduct }> = [];
+    const failed: Array<{ index: number; message: string; status: number }> = [];
+    for (const [index, product] of products.entries()) {
+      try {
+        created.push({
+          index,
+          product: await this.write(product, undefined, undefined, false),
+        });
+      } catch (error) {
+        failed.push({
+          index,
+          message: error?.message || 'Product could not be imported',
+          status: typeof error?.getStatus === 'function' ? error.getStatus() : 500,
+        });
+      }
+    }
+    await this.notifyVendorsOfNewProducts(created.map((item) => item.product));
+    return { created, failed };
+  }
+
+  private async notifyVendorsOfNewProducts(products: CatalogProduct[]) {
+    if (!this.mailService || products.length === 0) return;
+    try {
+      const vendors = await this.db.manager.find(Vendor, {
+        select: { id: true, f_name: true, email: true },
+        where: { status: 'ACTIVE', is_deleted: false },
+      });
+      const notifications = await Promise.allSettled(
+        vendors
+          .filter((vendor) => vendor.email)
+          .map((vendor) =>
+            this.mailService.sendNewProductsEmail(
+              { email: vendor.email, name: vendor.f_name || 'Vendor' },
+              products.map((product) => ({
+                title: product.title,
+                description: product.shortDescription || product.description,
+                wholesale: product.wholesale,
+                retail: product.retail,
+                stock: product.stock,
+              })),
+            ),
+          ),
+      );
+      const failures = notifications.filter(
+        (result) => result.status === 'rejected',
+      );
+      if (!failures.length) return;
+      this.logger.error(
+        `Failed to send new catalog product email to ${failures.length} of ${notifications.length} active vendors`,
+      );
+    } catch (error) {
+      this.logger.error('Failed to load active vendors for catalog email', error?.stack);
+    }
   }
 
   /**

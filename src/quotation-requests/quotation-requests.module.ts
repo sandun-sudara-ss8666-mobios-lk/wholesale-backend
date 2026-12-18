@@ -18,11 +18,12 @@ import {OrderProduct} from "../order-product/entities/order-product.entity";
 import {Attribute} from "../attribute/entities/attribute.entity";
 import {QuotationRequestDocument} from "../chat-room/entities/quotation-request-file.entity";
 import {WishListProduct} from "../wish-list/entities/wish-list-product.entity";
-import { MailService } from 'src/mail/mail.service';
+import { MailModule } from 'src/mail/mail.module';
 
 @Module({
   imports: [
     ChatRoomModule,
+    MailModule,
     TypeOrmModule.forFeature([
       QuotationRequest,
       ProductAttributeCombination,
@@ -36,11 +37,11 @@ import { MailService } from 'src/mail/mail.service';
       Vendor,
       QuotationCart,
       QuotationItem,
-        Attribute,
-        QuotationRequestDocument
+      Attribute,
+      QuotationRequestDocument
     ]),
   ],
   controllers: [QuotationRequestsController],
-  providers: [QuotationRequestsService, QuotationCartService, MailService],
+  providers: [QuotationRequestsService, QuotationCartService],
 })
 export class QuotationRequestsModule {}

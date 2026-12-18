@@ -39,6 +39,13 @@ export class CatalogController {
     return this.catalog.write(body);
   }
 
+  @Post('central/products/bulk')
+  @Roles('admin')
+  bulkCreate(@Req() req, @Body() body: { products: any[] }) {
+    this.superAdmin(req);
+    return this.catalog.writeMany(body?.products);
+  }
+
   @Patch('central/products/:id')
   @Roles('admin')
   edit(@Req() req, @Param('id') id: string, @Body() body) {

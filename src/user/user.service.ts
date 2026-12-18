@@ -17,7 +17,7 @@ import { ChangePasswordDto } from './dto/change-password.dto';
 import * as svgCaptcha from 'svg-captcha';
 import { plainToClass, plainToInstance } from 'class-transformer';
 import { MailService } from 'src/mail/mail.service';
-import { STATUS, USER_TYPE } from 'src/utils/types';
+import { EMAIL_CONFIG_TYPE, STATUS, USER_TYPE } from 'src/utils/types';
 import { Vendor } from 'src/vendor/entities/vendor.entity';
 const captchaStore = new Map<string, string>()
 
@@ -91,14 +91,16 @@ export class UserService {
           { email: savedUser.email, name: savedUser.name },
           'Welcome to Marketplace!',
           'Thank you for registering with us as a corporate client.',
-          'A sales person will contact you within 3 working days.'
+          'A sales person will contact you within 3 working days.',
+          EMAIL_CONFIG_TYPE.REGISTRATION,
         );
       } else {
         await this.mailService.sendCustomEmail(
           { email: savedUser.email, name: savedUser.name },
           'Welcome to Marketplace!',
           'Thank you for registering with us. We are excited to have you onboard!',
-          'If you have any questions, feel free to reach out to our support team.'
+          'If you have any questions, feel free to reach out to our support team.',
+          EMAIL_CONFIG_TYPE.REGISTRATION,
         );
       }
 
@@ -188,6 +190,7 @@ export class UserService {
       'Your Password Has Been Changed',
       'We wanted to let you know that your password has been successfully changed.',
       'If you did not make this change, please contact our support team immediately.',
+      EMAIL_CONFIG_TYPE.NOTIFICATION,
     );
 
     return 'Password changed successfully';

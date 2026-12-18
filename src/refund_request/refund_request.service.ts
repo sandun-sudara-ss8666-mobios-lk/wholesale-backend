@@ -9,7 +9,7 @@ import { ProductAttributeCombination } from 'src/product-attribute-combination/e
 import { Repository } from 'typeorm';
 import { validateParams } from 'src/common/helpers/validator.helper';
 import { applyAudit, ExcelExportHelper, paginate } from 'src/common/helpers/common.helper';
-import { ORDER_STATUS, REFUND_REQUEST_STATUS } from 'src/utils/types';
+import { EMAIL_CONFIG_TYPE, ORDER_STATUS, REFUND_REQUEST_STATUS } from 'src/utils/types';
 import { MailService } from 'src/mail/mail.service';
 
 @Injectable()
@@ -67,7 +67,8 @@ export class RefundRequestService {
       { email: vendor.email, name: vendor.f_name },
       `Refund Requested: ${productName}`,
       `A refund has been requested for the product "${productName}" in order #${orderId}.`,
-      'Please review the refund request and take necessary action.'
+      'Please review the refund request and take necessary action.',
+      EMAIL_CONFIG_TYPE.NOTIFICATION,
     );
   
     return savedRefund;

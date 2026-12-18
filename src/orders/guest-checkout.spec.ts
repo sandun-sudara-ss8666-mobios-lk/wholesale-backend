@@ -62,22 +62,23 @@ describe('guest order placement', () => {
     expect(await bcrypt.compare(password, user.password)).toBe(true);
   });
 
-  it('sends the order summary once to the checkout recipient', async () => {
-    const sendSystemEmail = jest.fn();
+  it('sends the initial order status once to the checkout recipient', async () => {
+    const sendOrderStatusEmail = jest.fn();
     const order = {
-      id: 12, order_id: 'ORD-12', currency: 'LKR', total: 100, created_datetime: new Date(),
+      id: 12, order_id: 'ORD-12', status: 'PENDING', currency: 'LKR', total: 100, created_datetime: new Date(),
       orderProducts: [], billingAddress: contact, shippingAddress: contact,
     };
     const service = Object.assign(Object.create(OrdersService.prototype), {
       ordersRepository: { findOne: jest.fn().mockResolvedValue(order) },
-      mailService: { sendOrderSummaryEmail: sendSystemEmail },
+      mailService: { sendOrderStatusEmail },
     });
     await service.notifyOrderPlaced(order, {
       payment_method: 'CASH', shipping: contact, billing: { ...contact, email: 'billing@example.test' },
     });
-    expect(sendSystemEmail).toHaveBeenCalledTimes(1);
-    expect(sendSystemEmail).toHaveBeenCalledWith(
-      { email, name: 'Recipient' }, expect.any(String), expect.stringContaining('ORD-12'),
+    expect(sendOrderStatusEmail).toHaveBeenCalledTimes(1);
+    expect(sendOrderStatusEmail).toHaveBeenCalledWith(
+      { email, name: 'Recipient' },
+      expect.objectContaining({ id: 12, number: 'ORD-12', status: 'PENDING', total: 100 }),
     );
   });
 
