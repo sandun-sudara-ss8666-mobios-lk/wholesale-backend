@@ -8,8 +8,10 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { Optional } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import { ProductSpecification } from '../product_specification/entities/product_specification.entity';
 import { randomUUID } from 'crypto';
@@ -27,6 +29,7 @@ import { AttributeValue } from '../attribute-value/entities/attribute-value.enti
 import { Attribute } from '../attribute/entities/attribute.entity';
 import { Shop } from '../shop/entities/shop.entity';
 import { Vendor } from '../vendor/entities/vendor.entity';
+import { MailService } from '../mail/mail.service';
 
 function amount(value: unknown, integer = false): number {
   if (
@@ -73,7 +76,12 @@ const masterStatus =
 
 @Injectable()
 export class CatalogService {
-  constructor(private readonly db: DataSource) {}
+  private readonly logger = new Logger(CatalogService.name);
+
+  constructor(
+    private readonly db: DataSource,
+    @Optional() private readonly mailService?: MailService,
+  ) {}
 
   async ownedShop(shopId: number, actor: any) {
     if (actor.roleType === 'sub-vendor') throw new ForbiddenException();
@@ -84,9 +92,14 @@ export class CatalogService {
     return shop;
   }
 
-  async write(body: any, id?: string, manager?: EntityManager) {
+  async write(
+    body: any,
+    id?: string,
+    manager?: EntityManager,
+    notifyVendors = true,
+  ) {
     const transactionHost = manager ?? this.db;
-    return transactionHost.transaction(async (tx) => {
+    const saved = await transactionHost.transaction(async (tx) => {
       const row = id ? await lockCatalog(tx, id) : tx.create(CatalogProduct);
       const previousStock = row.stock || 0,
         previousWholesale = row.wholesale ?? null;
@@ -171,6 +184,68 @@ export class CatalogService {
         );
       return row;
     });
+    if (!id && !manager && notifyVendors) {
+      await this.notifyVendorsOfNewProducts([saved]);
+    }
+    return saved;
+  }
+
+  async writeMany(products: any[]) {
+    if (!Array.isArray(products) || products.length === 0 || products.length > 500)
+      throw new BadRequestException('Upload must include between 1 and 500 products');
+    const created: Array<{ index: number; product: CatalogProduct }> = [];
+    const failed: Array<{ index: number; message: string; status: number }> = [];
+    for (const [index, product] of products.entries()) {
+      try {
+        created.push({
+          index,
+          product: await this.write(product, undefined, undefined, false),
+        });
+      } catch (error) {
+        failed.push({
+          index,
+          message: error?.message || 'Product could not be imported',
+          status: typeof error?.getStatus === 'function' ? error.getStatus() : 500,
+        });
+      }
+    }
+    await this.notifyVendorsOfNewProducts(created.map((item) => item.product));
+    return { created, failed };
+  }
+
+  private async notifyVendorsOfNewProducts(products: CatalogProduct[]) {
+    if (!this.mailService || products.length === 0) return;
+    try {
+      const vendors = await this.db.manager.find(Vendor, {
+        select: { id: true, f_name: true, email: true },
+        where: { status: 'ACTIVE', is_deleted: false },
+      });
+      const notifications = await Promise.allSettled(
+        vendors
+          .filter((vendor) => vendor.email)
+          .map((vendor) =>
+            this.mailService.sendNewProductsEmail(
+              { email: vendor.email, name: vendor.f_name || 'Vendor' },
+              products.map((product) => ({
+                title: product.title,
+                description: product.shortDescription || product.description,
+                wholesale: product.wholesale,
+                retail: product.retail,
+                stock: product.stock,
+              })),
+            ),
+          ),
+      );
+      const failures = notifications.filter(
+        (result) => result.status === 'rejected',
+      );
+      if (!failures.length) return;
+      this.logger.error(
+        `Failed to send new catalog product email to ${failures.length} of ${notifications.length} active vendors`,
+      );
+    } catch (error) {
+      this.logger.error('Failed to load active vendors for catalog email', error?.stack);
+    }
   }
 
   /**
@@ -347,7 +422,92 @@ export class CatalogService {
     return { ...row, subVendorAdoptions: await this.shopPlacements(id) };
   }
 
-  async publish(shop: Shop, id: string, body: any) {
+  async resellerCatalog(query: any) {
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 10));
+    const page = Math.max(1, Number(query.page) || 1);
+    const filters = [
+      'p.catalog_product_id IS NOT NULL',
+      'p.is_deleted = 0',
+      'p.status = 1',
+      'shop.is_deleted = 0',
+      'vendor.is_deleted = 0',
+    ];
+    const parameters: (string | number)[] = [];
+
+    if (query.vendorId !== undefined && query.vendorId !== '') {
+      const vendorId = Number(query.vendorId);
+      if (!Number.isSafeInteger(vendorId) || vendorId < 1)
+        throw new BadRequestException('Invalid vendor id');
+      filters.push('vendor.id = ?');
+      parameters.push(vendorId);
+    }
+
+    const search = String(query.search ?? '').trim();
+    if (search) {
+      filters.push(
+        "(p.name LIKE ? OR p.sku LIKE ? OR shop.name LIKE ? OR CONCAT_WS(' ', vendor.f_name, vendor.l_name) LIKE ?)",
+      );
+      const searchTerm = `%${search}%`;
+      parameters.push(searchTerm, searchTerm, searchTerm, searchTerm);
+    }
+
+    const where = filters.join(' AND ');
+    const [count] = await this.db.query(
+      `
+      SELECT COUNT(*) AS total
+      FROM products p
+      JOIN shops shop ON shop.id = p.shopId
+      JOIN vendors vendor ON vendor.id = shop.vendorId
+      JOIN wholesale_catalog master_product ON master_product.id = p.catalog_product_id
+      WHERE ${where}
+      `,
+      parameters,
+    );
+    const offset = (page - 1) * limit;
+    const items = await this.db.query(
+      `
+      SELECT p.id AS productId, p.catalog_product_id AS catalogProductId,
+             p.name AS productName, p.sku AS sku, p.thumbnail AS image,
+             p.unit_price AS resellerSellingPrice,
+             master_product.retail AS suggestedMarketPrice,
+             shop.id AS shopId, shop.name AS shopName,
+             vendor.id AS vendorId,
+             CONCAT_WS(' ', vendor.f_name, vendor.l_name) AS vendorName
+      FROM products p
+      JOIN shops shop ON shop.id = p.shopId
+      JOIN vendors vendor ON vendor.id = shop.vendorId
+      JOIN wholesale_catalog master_product ON master_product.id = p.catalog_product_id
+      WHERE ${where}
+      ORDER BY p.created_datetime DESC, p.id ASC
+      LIMIT ? OFFSET ?
+      `,
+      [...parameters, limit, offset],
+    );
+
+    return {
+      items,
+      total: Number(count?.total ?? 0),
+      page,
+      limit,
+    };
+  }
+
+  async resellerCatalogVendors() {
+    return this.db.query(`
+      SELECT DISTINCT vendor.id AS id,
+             CONCAT_WS(' ', vendor.f_name, vendor.l_name) AS name,
+             shop.name AS shopName
+      FROM products p
+      JOIN shops shop ON shop.id = p.shopId
+      JOIN vendors vendor ON vendor.id = shop.vendorId
+      WHERE p.catalog_product_id IS NOT NULL
+        AND p.is_deleted = 0 AND p.status = 1
+        AND shop.is_deleted = 0 AND vendor.is_deleted = 0
+      ORDER BY name ASC, vendor.id ASC
+    `);
+  }
+
+  async publish(shop: Shop, id: string, body: any, manager?: EntityManager) {
     if (!body || typeof body !== 'object' || Array.isArray(body))
       throw new BadRequestException('Invalid listing data');
     const allowed = [
@@ -361,7 +521,7 @@ export class CatalogService {
     ];
     if (Object.keys(body).some((k) => !allowed.includes(k)))
       throw new BadRequestException('Unsupported listing field');
-    return this.db.transaction(async (tx) => {
+    return (manager ?? this.db).transaction(async (tx) => {
       await lockSubscriptionShop(tx, shop.id);
       const source = await lockCatalog(tx, id);
       let listing = await tx.findOne(Product, {

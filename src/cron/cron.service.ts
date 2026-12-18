@@ -4,7 +4,7 @@ import * as dayjs from 'dayjs';
 import { BundleBanner } from 'src/bundle-banner/entities/bundle-banner.entity';
 import { BundlePackageVendor } from 'src/bundle-package-vendor/entities/bundle-package-vendor.entity';
 import { BundleProduct } from 'src/bundle-product/entities/bundle-product.entity';
-import { BOOLEAN_TYPE } from 'src/utils/types';
+import { BOOLEAN_TYPE, EMAIL_CONFIG_TYPE } from 'src/utils/types';
 import { Vendor } from 'src/vendor/entities/vendor.entity';
 import { Repository } from 'typeorm';
 import { CreateCronDto } from './dto/create-cron.dto';
@@ -175,6 +175,7 @@ export class CronService {
             'Subscription Payment Reminder',
             `Your subscription is about to expire on ${expirationDate.format('YYYY-MM-DD')}`,
             `Please renew your subscription before the expiration to avoid interruptions.`,
+            EMAIL_CONFIG_TYPE.NOTIFICATION,
           );
           console.log(`Reminder email sent to vendor ${vendor.id}`);
         } catch (err) {

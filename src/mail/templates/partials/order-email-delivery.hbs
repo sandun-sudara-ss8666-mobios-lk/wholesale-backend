@@ -1,0 +1,22 @@
+{{#if order.address}}
+<h2 style="margin:0 0 10px;font-size:17px;color:#111827;">Delivery details</h2>
+<table role="presentation" class="email-panel email-border" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 20px;border:1px solid #e5e7eb;border-radius:9px;background-color:#f9fafb;border-collapse:separate;">
+  <tr><td style="padding:15px 18px;font-size:14px;line-height:1.6;">
+    <strong>Delivery address</strong><br />{{order.address}}
+    {{#if order.courier}}<br /><strong>Courier:</strong> {{order.courier}}{{/if}}
+    {{#if order.trackingId}}<br /><strong>Tracking number:</strong> {{order.trackingId}}{{/if}}
+    {{#if order.waybillNumber}}<br /><strong>Waybill:</strong> {{order.waybillNumber}}{{/if}}
+    {{#if order.eta}}<br /><strong>Estimated delivery:</strong> {{order.eta}}{{/if}}
+  </td></tr>
+</table>
+{{else}}
+  {{#if order.trackingId}}
+  <h2 style="margin:0 0 10px;font-size:17px;color:#111827;">Tracking details</h2>
+  <table role="presentation" class="email-panel email-border" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 20px;border:1px solid #e5e7eb;border-radius:9px;background-color:#f9fafb;border-collapse:separate;"><tr><td style="padding:15px 18px;font-size:14px;line-height:1.6;">
+    {{#if order.courier}}<strong>Courier:</strong> {{order.courier}}<br />{{/if}}
+    <strong>Tracking number:</strong> {{order.trackingId}}
+    {{#if order.waybillNumber}}<br /><strong>Waybill:</strong> {{order.waybillNumber}}{{/if}}
+    {{#if order.eta}}<br /><strong>Estimated delivery:</strong> {{order.eta}}{{/if}}
+  </td></tr></table>
+  {{/if}}
+{{/if}}

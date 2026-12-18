@@ -6,6 +6,8 @@ import {
   IsString,
   Min,
   Max,
+  IsBoolean,
+  IsOptional,
 } from 'class-validator';
 import { EMAIL_CONFIG_TYPE } from 'src/utils/types';
 
@@ -28,4 +30,12 @@ export class CreateEmailConfigDto {
   @IsString()
   @IsNotEmpty()
   password: string;
+
+  @IsOptional()
+  @IsString()
+  from_name?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  secure?: boolean;
 }

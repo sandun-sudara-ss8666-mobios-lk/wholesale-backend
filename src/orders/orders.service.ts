@@ -1097,7 +1097,8 @@ export class OrdersService {
   async statusUpdate(id: number, status: string, user: any, note?: string) {
     if (!Number.isSafeInteger(id) || id < 1)
       throw new BadRequestException('Invalid order ID');
-    return this.ordersRepository.manager.transaction(async (manager) => {
+    let statusChanged = false;
+    const updatedOrder = await this.ordersRepository.manager.transaction(async (manager) => {
       const order = await manager.findOne(Orders, {
         where: { id },
         lock: { mode: 'pessimistic_write' },
@@ -1139,6 +1140,7 @@ export class OrdersService {
       };
       if (!transitions[order.status]?.includes(status))
         throw new ConflictException('Invalid order transition');
+      statusChanged = true;
       if (
         status === 'CANCELED' &&
         (typeof note !== 'string' || !note.trim() || note.length > 2000)
@@ -1192,10 +1194,15 @@ export class OrdersService {
             .toUpperCase()
             .match(/.{4}/g)
             .join('-');
-        await manager.insert(OrderDelivery, {
+        const delivery = await manager.findOneBy(OrderDelivery, {
           order_id: order.id,
-          cod_due: order.total,
         });
+        if (!delivery) {
+          await manager.insert(OrderDelivery, {
+            order_id: order.id,
+            cod_due: order.total,
+          });
+        }
       }
       order.status = status;
       order.status_history = [
@@ -1210,6 +1217,77 @@ export class OrdersService {
       await recordPosition(manager, order.id, status, user.id);
       return order;
     });
+    if (statusChanged && this.mailService) {
+      try {
+        const orderForEmail = await this.ordersRepository.findOne({
+          where: { id: updatedOrder.id },
+          relations: [
+            'user',
+            'billingAddress',
+            'shippingAddress',
+            'orderProducts',
+            'orderProducts.product',
+          ],
+        });
+        const email =
+          orderForEmail?.user?.email ||
+          orderForEmail?.shippingAddress?.email ||
+          orderForEmail?.billingAddress?.email;
+        if (email) {
+          const name =
+            orderForEmail.user?.name ||
+            orderForEmail.shippingAddress?.contact_name ||
+            orderForEmail.billingAddress?.contact_name ||
+            'Customer';
+          await this.mailService.sendOrderStatusEmail(
+            { email, name },
+            {
+              id: orderForEmail.id,
+              status: orderForEmail.status,
+              number: orderForEmail.order_id,
+              placedAt: orderForEmail.created_datetime,
+              currency: orderForEmail.currency,
+              total: orderForEmail.total,
+              shippingMethod: orderForEmail.shipping_method,
+              address: [
+                orderForEmail.shippingAddress?.address,
+                orderForEmail.shippingAddress?.city,
+                orderForEmail.shippingAddress?.zip_code,
+                orderForEmail.shippingAddress?.country,
+              ]
+                .filter(Boolean)
+                .join(', ') || undefined,
+              trackingId: orderForEmail.tracking_id,
+              waybillNumber: orderForEmail.waybill_number,
+              note: note?.trim() || undefined,
+              items: (orderForEmail.orderProducts || []).map((line) => {
+                const unitPrice = Number(line.purchase_price);
+                const lineTotal =
+                  unitPrice * Number(line.qty) +
+                  Number(line.tax_amount || 0) +
+                  Number(line.shipping_cost || 0) +
+                  Number(line.processing_fee || 0) -
+                  Number(line.discount_amount || 0) -
+                  Number(line.order_discount_amount || 0);
+
+                return {
+                  name: line.product?.name || 'Product',
+                  quantity: line.qty,
+                  ...(Number.isFinite(unitPrice) ? { unitPrice } : {}),
+                  ...(Number.isFinite(lineTotal) ? { lineTotal } : {}),
+                };
+              }),
+            },
+          );
+        }
+      } catch (error) {
+        this.logger.error(
+          `Order status email failed for order ${updatedOrder.id}`,
+          error?.stack,
+        );
+      }
+    }
+    return updatedOrder;
   }
 
   async paymentStatusUpdate(
@@ -1279,115 +1357,6 @@ export class OrdersService {
     return this.view(createOrderDto);
   }
 
-  public buildCustomerOrderEmail(order: Orders): string {
-    const currency = order.currency || 'LKR';
-    const customerName = order.shippingAddress?.contact_name ?? order.billingAddress?.contact_name ?? order.user?.name ?? 'Customer';
-    const orderId = order.order_id;
-    const orderDate = new Date(order.created_datetime).toLocaleDateString(
-      'en-US',
-      {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-      },
-    );
-
-    // Calculate totals from order products
-    let subtotal = 0;
-    let totalTax = 0;
-    let totalShipping = 0;
-    let totalDiscount = 0;
-    let totalProcessing = 0;
-
-    // Build product rows
-    let productRows = '';
-    if (order.orderProducts && order.orderProducts.length > 0) {
-      productRows = order.orderProducts
-        .map((op) => {
-          const productName = op.product?.name || 'Product';
-          const productImage = op.product?.thumbnail || '';
-          const variation = op.productAttributeCombination?.variation || '';
-          const quantity = op.qty;
-          const price = Number(op.purchase_price);
-
-          // Calculate line totals
-          const lineTax = (op.tax_amount || 0) * quantity;
-          const lineDiscount =
-            (op.discount_amount || 0) * quantity +
-            Number(op.order_discount_amount || 0);
-          const lineShipping =
-            op.is_shipping_multiply_qty === true
-              ? (op.shipping_cost || 0) * quantity
-              : Number(op.shipping_cost || 0);
-
-          subtotal += price * quantity;
-          totalTax += lineTax;
-          totalDiscount += lineDiscount;
-          totalShipping += lineShipping;
-          totalProcessing += Number(op.processing_fee || 0);
-
-          const itemTotal = price * quantity + lineTax - lineDiscount;
-
-          return `
-        • ${productName}${variation ? ` (${variation})` : ''}
-          Quantity: ${quantity} × ${currency} ${price.toFixed(2)}
-          Subtotal: ${currency} ${itemTotal.toFixed(2)}
-        `;
-        })
-        .join('\n');
-    }
-
-    // Shipping address
-    let shippingInfo = '';
-    if (order.shippingAddress) {
-      const addr = order.shippingAddress;
-      shippingInfo = `
-        Shipping Address:
-        ${addr.contact_name || ''}
-        ${addr.address || ''}
-        ${addr.city || ''}, ${addr.zip_code || ''}
-        ${addr.country || ''}
-        Phone: ${addr.contact_phone || ''}`;
-    }
-
-    const emailBody = `Dear ${customerName},
-
-        Thank you for placing your order with shop.bizbuddy.lk!
-
-        Your order has been successfully received and is currently being processed. We will notify you as your order progresses through each stage.
-
-        ORDER DETAILS
-        ═══════════════════════════════════════════════
-        Order ID: ${orderId}
-        Order Date: ${orderDate}
-        Payment Status: ${order.payment_status}
-        Shipping Method: ${order.shipping_method || 'Standard'}
-
-        PRODUCTS ORDERED
-        ═══════════════════════════════════════════════
-        ${productRows}
-
-        ORDER SUMMARY
-        ═══════════════════════════════════════════════
-        Subtotal:           ${currency} ${subtotal.toFixed(2)}
-        Tax:                ${currency} ${totalTax.toFixed(2)}
-        Shipping:           ${currency} ${totalShipping.toFixed(2)}
-        Processing fees:    ${currency} ${totalProcessing.toFixed(2)}
-        Discount:          -${currency} ${totalDiscount.toFixed(2)}
-        ─────────────────────────────────────────────────
-        Total:              ${currency} ${Number(order.total).toFixed(2)}
-        ${shippingInfo}
-
-        If you have any questions about your order, please don't hesitate to contact our customer support team.
-
-        Thank you for shopping with us!
-
-        Best regards,
-        The shop.bizbuddy.lk Team`;
-
-    return emailBody;
-  }
-
   groupId() {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'; // Uppercase letters and numbers
     let randomString = '';
@@ -1425,7 +1394,7 @@ export class OrdersService {
 
         const emailBody = `Dear ${vendor.shop?.name ?? 'Vendor'},
 
-          A new paid order has been placed by a customer on shop.bizbuddy.lk
+          A new order has been placed by a customer on shop.bizbuddy.lk
 
           ORDER DETAILS
           ═══════════════════════════════════════════════
@@ -1438,8 +1407,6 @@ export class OrdersService {
               day: 'numeric',
             },
           )}
-          Payment Status: ${order.payment_status}
-
           YOUR PRODUCTS IN THIS ORDER
           ═══════════════════════════════════════════════
                     ${vendorProducts}
@@ -1756,15 +1723,42 @@ export class OrdersService {
       });
       if (freshForEmail) {
         try {
-          await this.mailService.sendOrderSummaryEmail(
+          await this.mailService.sendOrderStatusEmail(
             {
               email: recipient.email,
               name:
                 recipient.contact_name ??
                 'Customer',
             },
-            "Order Confirmation – We've Received Your Order",
-            this.buildCustomerOrderEmail(freshForEmail),
+            {
+              id: freshForEmail.id,
+              number: freshForEmail.order_id,
+              placedAt: freshForEmail.created_datetime,
+              status: freshForEmail.status,
+              currency: freshForEmail.currency,
+              total: freshForEmail.total,
+              shippingMethod: freshForEmail.shipping_method,
+              address: [
+                freshForEmail.shippingAddress?.address,
+                freshForEmail.shippingAddress?.city,
+                freshForEmail.shippingAddress?.zip_code,
+                freshForEmail.shippingAddress?.country,
+              ]
+                .filter(Boolean)
+                .join(', ') || undefined,
+              items: (freshForEmail.orderProducts || []).map((line) => ({
+                name: line.product?.name || 'Product',
+                quantity: line.qty,
+                unitPrice: Number(line.purchase_price),
+                lineTotal:
+                  Number(line.purchase_price) * Number(line.qty) +
+                  Number(line.tax_amount || 0) +
+                  Number(line.shipping_cost || 0) +
+                  Number(line.processing_fee || 0) -
+                  Number(line.discount_amount || 0) -
+                  Number(line.order_discount_amount || 0),
+              })),
+            },
           );
         } catch (err) {
           this.logger.error('Customer confirmation email failed', err);

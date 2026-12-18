@@ -1,0 +1,11 @@
+<table role="presentation" class="email-panel email-border" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 22px;border:1px solid #e5e7eb;border-radius:9px;background-color:#f9fafb;border-collapse:separate;">
+  <tr><td style="padding:16px 18px 8px;font-size:16px;font-weight:700;">Order summary</td></tr>
+  <tr><td style="padding:0 18px 16px;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;font-size:14px;line-height:1.7;">
+      <tr><td class="email-muted" style="padding:3px 0;color:#6b7280;">Order number</td><td align="right" style="padding:3px 0;font-weight:600;">#{{order.number}}</td></tr>
+      <tr><td class="email-muted" style="padding:3px 0;color:#6b7280;">Order date</td><td align="right" style="padding:3px 0;">{{order.date}}</td></tr>
+      <tr><td class="email-muted" style="padding:3px 0;color:#6b7280;">Total</td><td align="right" style="padding:3px 0;font-weight:700;">{{order.totalFormatted}}</td></tr>
+      <tr><td class="email-muted" style="padding:3px 0;color:#6b7280;">Delivery method</td><td align="right" style="padding:3px 0;">{{order.shippingMethod}}</td></tr>
+    </table>
+  </td></tr>
+</table>

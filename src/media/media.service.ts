@@ -41,7 +41,10 @@ export class MediaService {
         `Invalid image type. Allowed types: ${this.validTypes.join(', ')}`,
       );
     }
-    const uploadPath = path.join(__dirname, '..', '..', `assets/${type}`);
+    // Keep uploads beside the assets served by MediaController. `__dirname`
+    // changes between ts-node and compiled Nest builds, which can otherwise
+    // make successful uploads invisible to GET /media/:filename.
+    const uploadPath = path.join(process.cwd(), 'assets', type);
 
     if (!fs.existsSync(uploadPath)) {
       fs.mkdirSync(uploadPath, { recursive: true });

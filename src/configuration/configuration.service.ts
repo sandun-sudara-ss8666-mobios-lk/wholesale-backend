@@ -68,23 +68,31 @@ export class ConfigurationService {
     const user = this.configService.getOrThrow<string>('MAIL_USER');
     const pass = this.configService.getOrThrow<string>('MAIL_PASSWORD');
     const from = this.configService.getOrThrow<string>('MAIL_FROM');
+    const host = this.configService.get<string>('MAIL_HOST') ?? 'smtp.gmail.com';
+    const port = Number(this.configService.get<string>('MAIL_PORT') ?? 587);
+    const secure = this.configService.get<string>('MAIL_SECURE') === 'true' || port === 465;
+    const fromName = this.configService.get<string>('MAIL_FROM_NAME') ?? 'BizBuddy';
 
     return {
       transport: {
-        host: "smtp.gmail.com",
-        port: 587,
+        host,
+        port,
+        secure,
         auth: {
           user,
           pass,
         },
       },
       defaults: {
-        from: `"Do not reply" <${from}>`,
+        from: `"${fromName}" <${from}>`,
       },
       template: {
         dir: join(__dirname, '../mail/templates'),
         adapter: new HandlebarsAdapter(),
         options: { strict: true },
+      },
+      options: {
+        partials: { dir: join(__dirname, '../mail/templates/partials') },
       },
     };
   }

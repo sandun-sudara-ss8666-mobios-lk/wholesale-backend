@@ -20,6 +20,9 @@ export class Template extends Auditable {
   @Column({ type: 'text', nullable: true })
   description: string;
 
+  @Column({ type: 'varchar', length: 2048, nullable: true })
+  demo_template_url: string | null;
+
   @Column({ type: 'boolean', default: false })
   isActive: boolean;
 

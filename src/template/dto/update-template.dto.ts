@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, IsUrl } from 'class-validator';
 import { Transform } from 'class-transformer';
 
 export class UpdateTemplateDto {
@@ -19,6 +19,13 @@ export class UpdateTemplateDto {
   @IsOptional()
   @IsString()
   description?: string;
+
+  @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim() || null : value,
+  )
+  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
+  demo_template_url?: string | null;
 
   @IsOptional()
   @IsString()

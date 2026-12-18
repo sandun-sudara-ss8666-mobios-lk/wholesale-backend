@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import * as fs from 'fs';
+import * as path from 'path';
 import { VendorJwtGuard } from 'src/auth/guards/vendor-jwt.guard';
 import { IMAGETYPE } from 'src/utils/types';
 import { handleApiResponse } from '../common/helpers/response.helper';
@@ -59,7 +60,8 @@ export class MediaController {
     @Res() res: Response,
   ) {
     try {
-      const filePath = `./assets/${type}/${image}`;
+      const assetDirectory = path.join(process.cwd(), 'assets', type);
+      const filePath = path.join(assetDirectory, image);
 
       if (!fs.existsSync(filePath)) {
         res.status(HttpStatus.NOT_FOUND).json({
@@ -71,7 +73,7 @@ export class MediaController {
       }
 
       // Send the file if it exists
-      res.sendFile(filePath, { root: '.' });
+      res.sendFile(image, { root: assetDirectory });
     } catch (e) {
       console.error(e);
       res.status(HttpStatus.NOT_FOUND).json({

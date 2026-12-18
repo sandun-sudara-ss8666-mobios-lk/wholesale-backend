@@ -29,6 +29,7 @@ import { CheckVendorDto } from './dto/check-vendorDto';
 import {
   BOOLEAN_TYPE,
   BUNDLE_TYPE,
+  EMAIL_CONFIG_TYPE,
   IS_APPROVED_METHOD,
   STATUS,
   VENDOR_SUBSCRIPTION_STATUS,
@@ -191,6 +192,7 @@ export class VendorService {
         <strong>Contact No 1:</strong> ${contact_person_phone1}<br/>
         <strong>Contact No 2:</strong> ${contact_person_phone2 || 'N/A'}<br/>
         `,
+        EMAIL_CONFIG_TYPE.REGISTRATION,
       );
 
       // 2. Send confirmation email to vendor
@@ -207,6 +209,7 @@ export class VendorService {
         Best regards,<br/>
         <strong>bizbuddy.lk</strong>
         `,
+        EMAIL_CONFIG_TYPE.REGISTRATION,
       );
 
       return 'KYC submission handled. Emails and SMS sent. Vendor not stored.';
@@ -420,6 +423,7 @@ export class VendorService {
           'Welcome to Marketplace!',
           `Congratulations! Your vendor account has been successfully created. You can now start managing your shop: ${shop.name}.`,
           'If you have any questions, feel free to contact our support team.',
+          EMAIL_CONFIG_TYPE.REGISTRATION,
         );
       } else {
         await this.mailService.sendCustomEmail(
@@ -427,6 +431,7 @@ export class VendorService {
           'Vendor Registration Received',
           `Thank you for registering on Marketplace. Our team has received your information.`,
           'A sales person will contact you within 3 working days.',
+          EMAIL_CONFIG_TYPE.REGISTRATION,
         );
       }
     } catch (error) {
@@ -538,6 +543,7 @@ export class VendorService {
       'Your Password Has Been Changed',
       'Your password has been successfully updated. If you did not request this change, please contact support immediately.',
       'If this was not you, please reset your password or secure your account immediately.',
+      EMAIL_CONFIG_TYPE.NOTIFICATION,
     );
 
     return { message: 'Password changed successfully' };
@@ -579,6 +585,7 @@ export class VendorService {
       'Your Password Has Been Changed by Admin',
       'Your password has been successfully updated by Admin. If you did not request this change, please contact support immediately.',
       'If this was not you, please reset your password or secure your account immediately.',
+      EMAIL_CONFIG_TYPE.NOTIFICATION,
     );
 
     return { message: 'Password changed successfully' };

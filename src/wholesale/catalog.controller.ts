@@ -39,6 +39,13 @@ export class CatalogController {
     return this.catalog.write(body);
   }
 
+  @Post('central/products/bulk')
+  @Roles('admin')
+  bulkCreate(@Req() req, @Body() body: { products: any[] }) {
+    this.superAdmin(req);
+    return this.catalog.writeMany(body?.products);
+  }
+
   @Patch('central/products/:id')
   @Roles('admin')
   edit(@Req() req, @Param('id') id: string, @Body() body) {
@@ -65,6 +72,20 @@ export class CatalogController {
   list(@Req() req, @Query() query) {
     this.superAdmin(req);
     return this.catalog.list(query);
+  }
+
+  @Get('central/reseller-catalog')
+  @Roles('admin')
+  resellerCatalog(@Req() req, @Query() query) {
+    this.superAdmin(req);
+    return this.catalog.resellerCatalog(query);
+  }
+
+  @Get('central/reseller-catalog/vendors')
+  @Roles('admin')
+  resellerCatalogVendors(@Req() req) {
+    this.superAdmin(req);
+    return this.catalog.resellerCatalogVendors();
   }
 
   @Get('central/products/:id')

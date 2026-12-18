@@ -20,4 +20,10 @@ export class EmailConfig {
 
   @Column({ type: 'varchar', length: 255 })
   password: string;
+
+  @Column({ type: 'varchar', length: 255, default: 'BizBuddy' })
+  from_name: string;
+
+  @Column({ type: 'boolean', default: false })
+  secure: boolean;
 }
