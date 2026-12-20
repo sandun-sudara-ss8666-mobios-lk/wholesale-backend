@@ -60,7 +60,19 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 .agent
 AGENTS.md
 
-/assets
+/assets/**
+!/assets/brand/
+!/assets/banner/
+!/assets/promotion/
+!/assets/hero/
+!/assets/banner/default_banner_[1-3].png
+!/assets/banner/default_contact_map.png
+!/assets/promotion/default_promotion_[1-3].png
+!/assets/hero/default_login_hero.png
+!/assets/hero/default_signup_hero.png
+!/assets/banner/default-banner.png
+!/assets/banner/default-contact.png
+!/assets/promotion/default-promotion.png
 /uploads
 
 # Local implementation documentation

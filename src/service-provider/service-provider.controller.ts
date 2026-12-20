@@ -25,6 +25,7 @@ import { BundlePackageDto } from 'src/bundle-package/dto/bundle-package.dto';
 import { BundlePackageService } from 'src/bundle-package/bundle-package.service';
 import { UpdateVendorSubscriptionDto } from './dto/update-vendor-subscription.dto';
 import { ListProviderProductsDto } from './dto/list-provider-products.dto';
+import { vendorRegistrationMessage } from 'src/vendor/default-shop-setup';
 
 @Controller('service-provider')
 export class ServiceProviderController {
@@ -68,7 +69,7 @@ export class ServiceProviderController {
       const payload =
         await this.serviceProviderService.registerVendor(registerVendorDto);
       return handleApiResponse(
-        'Vendor registered successfully',
+        vendorRegistrationMessage(payload),
         HttpStatus.CREATED,
         payload,
         null,

@@ -35,6 +35,7 @@ import { UpdateVendorPasswordDto } from './dto/update-vendor-password.dto';
 import { CheckVendorDto } from './dto/check-vendorDto';
 import { BOOLEAN_TYPE, BUNDLE_TYPE } from 'src/utils/types';
 import { ServiceProviderService } from 'src/service-provider/service-provider.service';
+import { vendorRegistrationMessage } from './default-shop-setup';
 
 @Controller('vendor')
 export class VendorController {
@@ -45,7 +46,7 @@ export class VendorController {
   async createBySuperAdmin(@Req() req: any, @Body() input: RegisterVendorDto) {
     this.vendorService.assertSuperAdmin(req.user);
     const payload = await this.vendorService.createVendor({ ...input, is_admin: 'Y' }, false, 'super-admin');
-    return handleApiResponse('Vendor registered successfully', HttpStatus.CREATED, payload, null);
+    return handleApiResponse(vendorRegistrationMessage(payload), HttpStatus.CREATED, payload, null);
   }
 
   @UseGuards(AdminJwtGuard)
@@ -62,7 +63,7 @@ export class VendorController {
     try {
       const payload = await this.vendorService.createVendor(registerVendorDto);
       return handleApiResponse(
-        'Vendor registered successfully',
+        vendorRegistrationMessage(payload),
         HttpStatus.CREATED,
         payload,
         null,

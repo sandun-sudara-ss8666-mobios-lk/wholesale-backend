@@ -5,6 +5,7 @@ import {
   IsNotEmpty,
   Length,
   IsOptional,
+  IsBoolean,
   IsNumber,
   Min,
   Max,
@@ -16,6 +17,10 @@ import { BannerDto } from 'src/shop-banner/dto/banner.dto';
 import { EXTERNAL_TYPE, STATUS } from 'src/utils/types';
 
 export class RegisterVendorDto {
+
+  @IsOptional()
+  @IsBoolean()
+  applyDefaultShopSetup?: boolean;
 
   @IsOptional()
   f_name: string;

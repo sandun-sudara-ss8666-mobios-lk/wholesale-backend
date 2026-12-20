@@ -231,9 +231,10 @@ const ORDER_STATUS_COPY: Record<string, OrderStatusEmailCopy> = {
     message: 'Your parcel has been dispatched. Use the tracking details below to follow its progress.',
   },
   HAND_OVER: {
-    subjectPrefix: 'On its way:',
-    headline: 'Your order is with the courier.',
-    message: 'Your parcel has been handed over for delivery. Use the tracking details below to follow its progress.',
+    subjectPrefix: 'COD cash handover recorded:',
+    headline: 'Your order’s COD cash handover is complete.',
+    message:
+      'The courier has handed over the COD cash collected for your delivered order.',
   },
   OUT_OF_DELIVERY: {
     subjectPrefix: 'Out for delivery:',
@@ -318,7 +319,7 @@ function statusLabel(status: string): string {
     PROCESSING: 'Processing',
     PACKAGING: 'Being prepared',
     DISPATCHED: 'Dispatched',
-    HAND_OVER: 'Handed to courier',
+    HAND_OVER: 'COD cash handed over',
     OUT_OF_DELIVERY: 'Out for delivery',
     DELIVERED: 'Delivered',
     COMPLETED: 'Completed',

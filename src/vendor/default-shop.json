@@ -1,0 +1,652 @@
+{
+  "templateId": 1,
+  "pages": [
+    {
+      "name": "Contact_Page",
+      "path": "contact",
+      "components": [
+        {
+          "type": "Main",
+          "props": {
+            "image": "default-contact.png",
+            "subTitle": "Fill out the form below and our team will get back to you shortly.",
+            "mainTitle": "Send a Message",
+            "pageTitle": "Contact Our Team",
+            "buttonText": "Send a Message",
+            "emailLabel": "E-mail",
+            "contactLabel": "Contact Details",
+            "messageLabel": "Message",
+            "pageSubTitle": "Have a question or want to work together? We're here to help!",
+            "lastNameLabel": "Last Name",
+            "firstNameLabel": "First Name",
+            "contactCardTitle": "Hello! we are always here to help you",
+            "emailPlaceholder": "Enter Your Email Address",
+            "contactPlaceholder": "Enter Your Contact Number",
+            "messagePlaceholder": "Enter Your Message",
+            "lastNamePlaceholder": "Enter Your Last Name",
+            "firstNamePlaceholder": "Enter Your First Name"
+          },
+          "settings": {}
+        },
+        {
+          "type": "Contacts",
+          "props": {
+            "contacts": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "page_theme_configuration",
+      "path": "main",
+      "components": [
+        {
+          "selectedPalette": {
+            "id": 4,
+            "name": "Blue",
+            "accent": "#000000",
+            "colors": [
+              "#4577C6",
+              "#D9E3F3",
+              "#000000",
+              "#FFFFFF"
+            ],
+            "primary": "#4577C6",
+            "secondary": "#D9E3F3",
+            "background": "#FFFFFF"
+          }
+        },
+        {
+          "fontSettings": {
+            "header1": {
+              "font": "Arial",
+              "size": "20",
+              "color": "#000000",
+              "style": "Regular"
+            },
+            "header2": {
+              "font": "Arial",
+              "size": "16",
+              "color": "#000000",
+              "style": "Regular"
+            },
+            "header3": {
+              "font": "Arial",
+              "size": "14",
+              "color": "#000000",
+              "style": "Regular"
+            }
+          }
+        },
+        {
+          "headerData": {
+            "style": "horizontal",
+            "cartText": "Cart",
+            "logoText": "",
+            "navItems": {
+              "home": "Home",
+              "contact": "Contact",
+              "products": "Products",
+              "categories": "Categories"
+            },
+            "position": "static",
+            "loginText": "Login"
+          }
+        },
+        {
+          "buttonSettings": {
+            "text": {
+              "size": "medium",
+              "variant": "text",
+              "fontWeight": 500,
+              "borderRadius": "4px",
+              "textTransform": "none"
+            },
+            "padding": "14",
+            "primary": {
+              "size": "medium",
+              "variant": "contained",
+              "fontWeight": 500,
+              "borderRadius": "4px",
+              "textTransform": "none"
+            },
+            "secondary": {
+              "size": "medium",
+              "variant": "outlined",
+              "fontWeight": 500,
+              "borderRadius": "4px",
+              "textTransform": "none"
+            },
+            "clickEffect": "ripple",
+            "hoverEffect": "scale",
+            "cornerRadius": "6"
+          }
+        },
+        {
+          "captchaSettings": {
+            "size": 6,
+            "color": true,
+            "noise": 1,
+            "ignoreChars": "0o1iIlO"
+          }
+        },
+        {
+          "logoSettings": {
+            "logo": "",
+            "shopName": ""
+          }
+        },
+        {
+          "promotionSettings": {
+            "type": "DIRECT_OFFER",
+            "is_active": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "Home_page",
+      "path": "home",
+      "components": [
+        {
+          "type": "Header",
+          "props": {
+            "topBar": {
+              "logo": "",
+              "cartText": "Cart",
+              "logoText": "",
+              "loginText": "Sign In",
+              "moreMenuLabel": "More",
+              "maxVisibleNavItems": 3
+            },
+            "navItems": [
+              {
+                "name": "Home",
+                "path": "home",
+                "visible": true,
+                "isCustomPage": false
+              },
+              {
+                "name": "About",
+                "path": "about",
+                "visible": true,
+                "isCustomPage": true
+              },
+              {
+                "name": "Contact",
+                "path": "contact",
+                "visible": true,
+                "isCustomPage": false
+              }
+            ]
+          },
+          "settings": {
+            "style": "modern",
+            "position": "sticky",
+            "showLogo": true,
+            "alignment": "center",
+            "navLayout": "categories-left",
+            "showTopBar": true,
+            "moreMenuLabel": "More",
+            "showNavigation": true,
+            "categoryPosition": "left",
+            "allCategoriesText": "All Categories",
+            "showAllCategories": false,
+            "maxVisibleNavItems": 3,
+            "showCategorySidebar": true
+          }
+        },
+        {
+          "type": "Banner",
+          "props": {
+            "title": "ELEGANCE & TIMELESS LUXURY",
+            "height": 385,
+            "banners": [
+              {
+                "id": 1,
+                "link": "",
+                "image": "",
+                "title": "",
+                "active": true,
+                "subtitle": ""
+              }
+            ],
+            "subtitle": "Discover exceptional craftsmanship, refined designs, and exclusive collections tailored for distinction.",
+            "bannerImage": null,
+            "textPosition": "left",
+            "showTextSection": true
+          },
+          "settings": {
+            "style": "modern",
+            "height": 385,
+            "autoPlay": true,
+            "position": "center",
+            "alignment": "center",
+            "showBanner": true,
+            "borderRadius": 5,
+            "textPosition": "left",
+            "showIndicators": true,
+            "showTextSection": true,
+            "autoPlayInterval": 5000
+          }
+        },
+        {
+          "type": "Features",
+          "props": {
+            "features": [
+              {
+                "icon": "LocalShipping",
+                "link": "#",
+                "title": "Islandwide Delivery",
+                "iconSrc": null,
+                "description": "Fast 2–4 day delivery across Sri Lanka."
+              },
+              {
+                "icon": "Star",
+                "link": "#",
+                "title": "Performance Tested Gear",
+                "iconSrc": null,
+                "description": "Durable sports equipment built for serious training."
+              },
+              {
+                "icon": "Support",
+                "link": "#",
+                "title": "Athlete Support Team",
+                "iconSrc": null,
+                "description": "Quick assistance via WhatsApp & email.."
+              },
+              {
+                "icon": "Security",
+                "link": "#",
+                "title": "Safe & Secure Checkout",
+                "iconSrc": null,
+                "description": "Cash on Delivery & protected online payments."
+              }
+            ],
+            "position": "above_footer"
+          },
+          "settings": {
+            "style": "modern",
+            "position": "above_footer",
+            "alignment": "center"
+          }
+        },
+        {
+          "type": "Sections",
+          "sections": [
+            {
+              "type": "NEW_ARRIVALS",
+              "props": {
+                "images": [
+                  null,
+                  null,
+                  null
+                ]
+              },
+              "style": "modern",
+              "title": "New Arrivals",
+              "alignment": "left",
+              "sectionKey": "NEW_ARRIVALS-0-1788503197766"
+            },
+            {
+              "type": "JUST_FOR_YOU",
+              "props": {
+                "images": [
+                  null,
+                  null,
+                  null
+                ]
+              },
+              "style": "modern",
+              "title": "Featured Products",
+              "alignment": "left",
+              "sectionKey": "JUST_FOR_YOU-1-1788503197766"
+            },
+            {
+              "type": "PROMOTION",
+              "props": {
+                "images": [
+                  "default-promotion.png",
+                  "default-promotion.png",
+                  "default-promotion.png"
+                ]
+              },
+              "style": "modern",
+              "title": "Hot Deals",
+              "alignment": "left",
+              "sectionKey": "PROMOTION-2-1788503197766"
+            },
+            {
+              "type": "JUST_FOR_YOU",
+              "props": {
+                "images": [
+                  null,
+                  null,
+                  null
+                ]
+              },
+              "style": "modern",
+              "title": "Just For You",
+              "alignment": "left",
+              "sectionKey": "JUST_FOR_YOU-3-1788503197766"
+            }
+          ]
+        },
+        {
+          "type": "Footer",
+          "props": {
+            "footer": {
+              "logo": "",
+              "columns": [
+                {
+                  "links": [
+                    {
+                      "path": "about",
+                      "label": "About Us",
+                      "isLink": true
+                    },
+                    {
+                      "path": "",
+                      "label": "Our Story",
+                      "isLink": true
+                    },
+                    {
+                      "path": "",
+                      "label": "FAQs",
+                      "isLink": true
+                    },
+                    {
+                      "path": "",
+                      "label": "Privacy Policy",
+                      "isLink": true
+                    },
+                    {
+                      "path": "",
+                      "label": "Terms & Conditions",
+                      "isLink": true
+                    }
+                  ],
+                  "title": "Company"
+                },
+                {
+                  "links": [
+                    {
+                      "path": "",
+                      "label": "Gym Equipment",
+                      "isLink": true
+                    },
+                    {
+                      "path": "",
+                      "label": "Football Accessories",
+                      "isLink": true
+                    },
+                    {
+                      "path": "",
+                      "label": "Training Apparel",
+                      "isLink": true
+                    },
+                    {
+                      "label": "Sports Bags",
+                      "isLink": true
+                    }
+                  ],
+                  "title": "Shop"
+                },
+                {
+                  "links": [
+                    {
+                      "path": "contact",
+                      "label": "Contact Us",
+                      "isLink": true
+                    },
+                    {
+                      "path": "",
+                      "label": "Returns & Refunds",
+                      "isLink": true
+                    },
+                    {
+                      "path": "",
+                      "label": "Shipping Policy",
+                      "isLink": true
+                    }
+                  ],
+                  "title": "Customer Support"
+                },
+                {
+                  "links": [
+                    {
+                      "path": "",
+                      "label": "Instagram",
+                      "isLink": true
+                    },
+                    {
+                      "label": "Facebook"
+                    },
+                    {
+                      "label": "Tiktok"
+                    },
+                    {
+                      "label": "Youtube"
+                    },
+                    {
+                      "label": "Whatsapp"
+                    }
+                  ],
+                  "title": "Join the Community"
+                }
+              ],
+              "aboutText": "Built for Performance.",
+              "copyright": "Biz Buddy Shops © Copyright Reserved."
+            }
+          },
+          "settings": {
+            "style": "modern",
+            "alignment": "left",
+            "showNewsletter": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "signup_page",
+      "path": "signup",
+      "components": [
+        {
+          "type": "Hero",
+          "props": {
+            "image": "default-auth.png"
+          }
+        },
+        {
+          "type": "Header",
+          "props": {
+            "title": "Create Your Account",
+            "iconSize": 120,
+            "subTitle": "Create an account to track orders and shop faster."
+          }
+        },
+        {
+          "type": "Input",
+          "props": {
+            "name": "firstName",
+            "label": "First Name",
+            "inputType": "text",
+            "placeholder": "Enter your first name"
+          }
+        },
+        {
+          "type": "Input",
+          "props": {
+            "name": "lastName",
+            "label": "Last Name",
+            "inputType": "text",
+            "placeholder": "Enter your last name"
+          }
+        },
+        {
+          "type": "Input",
+          "props": {
+            "name": "email",
+            "label": "Email Address",
+            "inputType": "text",
+            "placeholder": "Enter your email address"
+          }
+        },
+        {
+          "type": "Input",
+          "props": {
+            "name": "phone",
+            "label": "Phone Number",
+            "inputType": "text",
+            "placeholder": "Enter your phone number"
+          }
+        },
+        {
+          "type": "Input",
+          "props": {
+            "name": "password",
+            "label": "Password",
+            "inputType": "text",
+            "placeholder": "Minimum 8 character long password"
+          }
+        },
+        {
+          "type": "Input",
+          "props": {
+            "name": "confirmPassword",
+            "label": "Confirm Password",
+            "inputType": "text",
+            "placeholder": "Minimum 8 character long password"
+          }
+        },
+        {
+          "type": "Captcha",
+          "props": {
+            "name": "captcha",
+            "label": "Enter the Captcha",
+            "inputType": "image"
+          }
+        },
+        {
+          "type": "Action",
+          "props": {
+            "termsLabel": "I agree to the Terms & Conditions"
+          }
+        },
+        {
+          "type": "Button",
+          "props": {
+            "text": "Sign up",
+            "variant": "contained"
+          }
+        },
+        {
+          "type": "links",
+          "props": {
+            "backHomeLabel": "← Back to Home",
+            "loginTextLabel": "Already have an account? Sign In"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Login_page",
+      "path": "login",
+      "components": [
+        {
+          "type": "Hero",
+          "props": {
+            "image": "default-auth.png"
+          }
+        },
+        {
+          "type": "Header",
+          "props": {
+            "title": "Welcome Back",
+            "iconSize": 120,
+            "subTitle": "Sign in to manage your orders and track performance."
+          }
+        },
+        {
+          "type": "Input",
+          "props": {
+            "name": "email",
+            "label": "Email / Phone Number",
+            "inputType": "text",
+            "placeholder": "Enter your email address"
+          }
+        },
+        {
+          "type": "Input",
+          "props": {
+            "name": "password",
+            "label": "Password",
+            "inputType": "password",
+            "placeholder": "Enter your password"
+          }
+        },
+        {
+          "type": "Captcha",
+          "props": {
+            "name": "password",
+            "label": "Enter the Captcha",
+            "inputType": "image"
+          }
+        },
+        {
+          "type": "Action",
+          "props": {
+            "rememberMeLabel": "Remember Me",
+            "forgotPasswordLabel": "Forgot Password?"
+          }
+        },
+        {
+          "type": "Button",
+          "props": {
+            "text": "Log in",
+            "variant": "contained"
+          }
+        },
+        {
+          "type": "links",
+          "props": {
+            "backHomeLabel": "←  Back to Home",
+            "registerLabel": "Don’t have an account? Register Now"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Custom_Page",
+      "path": "about",
+      "components": [
+        {
+          "type": "Main",
+          "props": {
+            "title": "About Our Shop",
+            "bodyHtml": "<p>Welcome to our shop. Whether you have something in mind or are just browsing, we’re glad you’re here.</p>\n<h2>Find the right product for you</h2>\n<p>Explore the catalog and open a product to see its description, price, and available options. If you’re choosing between sizes or styles, these details are a good place to start.</p>\n<h2>Get in touch</h2>\n<p>Have a question before you order? Visit our Contact page and tell us which product you’re interested in. Include the product name and what you’d like to know so we can help.</p>\n<p><em>This page includes default shop content. Shop admins can update it in the admin dashboard.</em></p>"
+          },
+          "settings": {}
+        }
+      ]
+    }
+  ],
+  "banners": [
+    {
+      "banner_image": "default-banner.png",
+      "click_action": "SAME_TAB"
+    },
+    {
+      "banner_image": "default-banner.png",
+      "click_action": "SAME_TAB"
+    },
+    {
+      "banner_image": "default-banner.png",
+      "click_action": "NEW_TAB"
+    }
+  ],
+  "announcement": {
+    "announcement": "Welcome to {shopName}!",
+    "description": "Explore our products and contact us if you need a hand."
+  }
+}
