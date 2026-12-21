@@ -30,6 +30,7 @@ import { Attribute } from '../attribute/entities/attribute.entity';
 import { Shop } from '../shop/entities/shop.entity';
 import { Vendor } from '../vendor/entities/vendor.entity';
 import { MailService } from '../mail/mail.service';
+import { SmsService } from '../mail/sms.service';
 
 function amount(value: unknown, integer = false): number {
   if (
@@ -81,6 +82,7 @@ export class CatalogService {
   constructor(
     private readonly db: DataSource,
     @Optional() private readonly mailService?: MailService,
+    @Optional() private readonly smsService?: SmsService,
   ) {}
 
   async ownedShop(shopId: number, actor: any) {
@@ -191,10 +193,17 @@ export class CatalogService {
   }
 
   async writeMany(products: any[]) {
-    if (!Array.isArray(products) || products.length === 0 || products.length > 500)
-      throw new BadRequestException('Upload must include between 1 and 500 products');
+    if (
+      !Array.isArray(products) ||
+      products.length === 0 ||
+      products.length > 500
+    )
+      throw new BadRequestException(
+        'Upload must include between 1 and 500 products',
+      );
     const created: Array<{ index: number; product: CatalogProduct }> = [];
-    const failed: Array<{ index: number; message: string; status: number }> = [];
+    const failed: Array<{ index: number; message: string; status: number }> =
+      [];
     for (const [index, product] of products.entries()) {
       try {
         created.push({
@@ -205,7 +214,8 @@ export class CatalogService {
         failed.push({
           index,
           message: error?.message || 'Product could not be imported',
-          status: typeof error?.getStatus === 'function' ? error.getStatus() : 500,
+          status:
+            typeof error?.getStatus === 'function' ? error.getStatus() : 500,
         });
       }
     }
@@ -214,37 +224,54 @@ export class CatalogService {
   }
 
   private async notifyVendorsOfNewProducts(products: CatalogProduct[]) {
-    if (!this.mailService || products.length === 0) return;
+    if ((!this.mailService && !this.smsService) || products.length === 0)
+      return;
     try {
       const vendors = await this.db.manager.find(Vendor, {
-        select: { id: true, f_name: true, email: true },
+        select: { id: true, f_name: true, email: true, phone: true },
         where: { status: 'ACTIVE', is_deleted: false },
       });
       const notifications = await Promise.allSettled(
-        vendors
-          .filter((vendor) => vendor.email)
-          .map((vendor) =>
-            this.mailService.sendNewProductsEmail(
-              { email: vendor.email, name: vendor.f_name || 'Vendor' },
-              products.map((product) => ({
-                title: product.title,
-                description: product.shortDescription || product.description,
-                wholesale: product.wholesale,
-                retail: product.retail,
-                stock: product.stock,
-              })),
-            ),
-          ),
+        vendors.flatMap((vendor) => {
+          const sends: Promise<unknown>[] = [];
+          const productDetails = products.map((product) => ({
+            title: product.title,
+            description: product.shortDescription || product.description,
+            wholesale: product.wholesale,
+            retail: product.retail,
+            stock: product.stock,
+          }));
+          if (vendor.email && this.mailService) {
+            sends.push(
+              this.mailService.sendNewProductsEmail(
+                { email: vendor.email, name: vendor.f_name || 'Vendor' },
+                productDetails,
+              ),
+            );
+          }
+          if (vendor.phone && this.smsService) {
+            sends.push(
+              this.smsService.sendNewProductsSms(
+                vendor.phone,
+                products.map(({ title }) => ({ title })),
+              ),
+            );
+          }
+          return sends;
+        }),
       );
       const failures = notifications.filter(
         (result) => result.status === 'rejected',
       );
       if (!failures.length) return;
       this.logger.error(
-        `Failed to send new catalog product email to ${failures.length} of ${notifications.length} active vendors`,
+        `Failed to send new catalog product notifications (${failures.length} of ${notifications.length} delivery attempts)`,
       );
     } catch (error) {
-      this.logger.error('Failed to load active vendors for catalog email', error?.stack);
+      this.logger.error(
+        'Failed to load active vendors for catalog notifications',
+        error?.stack,
+      );
     }
   }
 
