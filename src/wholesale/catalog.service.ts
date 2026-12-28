@@ -283,6 +283,34 @@ export class CatalogService {
     };
   }
 
+  private async unitsSold(ids: string[], shopId?: number) {
+    const totals = new Map<string, { portal: number; shop: number }>();
+    if (!ids.length) return totals;
+
+    // Order lines reference the product snapshot, not the current shop listing.
+    // Keep historical sales even if the listing is now unpublished or deleted.
+    const sales = await this.db.query(
+      `SELECT p.catalog_product_id AS catalogId,
+              SUM(op.qty) AS portalUnitsSold,
+              SUM(CASE WHEN COALESCE(o.shopId, ph.shopId) = ? THEN op.qty ELSE 0 END) AS shopUnitsSold
+       FROM products p
+       JOIN product_history ph ON ph.original_product_id = p.id
+       JOIN orders_product op ON op.productId = ph.id
+       JOIN orders o ON o.id = op.ordersId
+       WHERE p.catalog_product_id IN (${ids.map(() => '?').join(', ')})
+         AND o.status IN ('DELIVERED', 'HAND_OVER')
+       GROUP BY p.catalog_product_id`,
+      [shopId ?? null, ...ids],
+    );
+    for (const sale of sales) {
+      totals.set(sale.catalogId, {
+        portal: Number(sale.portalUnitsSold),
+        shop: Number(sale.shopUnitsSold),
+      });
+    }
+    return totals;
+  }
+
   async list(query: any, shop?: Shop, vendorId?: number, productId?: string) {
     const limit = Math.min(100, Math.max(1, Number(query.limit) || 24));
     const page = Math.max(1, Number(query.page) || 1);
@@ -350,6 +378,8 @@ export class CatalogService {
       .skip((page - 1) * limit)
       .take(limit)
       .getManyAndCount();
+    const ids = rows.map((row) => row.id);
+    const sales = await this.unitsSold(ids, shop?.id);
     const counts =
       !shop && rows.length
         ? await this.db.manager
@@ -357,9 +387,7 @@ export class CatalogService {
             .innerJoin('listing.shop', 'shop', 'shop.is_deleted = 0')
             .select('listing.catalog_product_id', 'sourceId')
             .addSelect('COUNT(DISTINCT shop.id)', 'shopCount')
-            .where('listing.catalog_product_id IN (:...ids)', {
-              ids: rows.map((row) => row.id),
-            })
+            .where('listing.catalog_product_id IN (:...ids)', { ids })
             .andWhere('listing.is_deleted = 0')
             .groupBy('listing.catalog_product_id')
             .getRawMany()
@@ -373,9 +401,7 @@ export class CatalogService {
             .createQueryBuilder(Product, 'listing')
             .addSelect('listing.catalog_details')
             .leftJoinAndSelect('listing.image', 'photo')
-            .where('listing.catalog_product_id IN (:...ids)', {
-              ids: rows.map((row) => row.id),
-            })
+            .where('listing.catalog_product_id IN (:...ids)', { ids })
             .andWhere('listing.shopId = :shopId AND listing.is_deleted = 0', {
               shopId: shop.id,
             })
@@ -387,9 +413,13 @@ export class CatalogService {
     );
     const items = rows.map((row) => {
       const listing = bySource.get(row.id);
+      const sold = sales.get(row.id);
       return {
         ...row,
-        ...(!shop && { shopCount: shopCounts.get(row.id) ?? 0 }),
+        portalUnitsSold: sold?.portal ?? 0,
+        ...(shop
+          ? { shopUnitsSold: sold?.shop ?? 0 }
+          : { shopCount: shopCounts.get(row.id) ?? 0 }),
         details: listing ? listing.catalog_details : row.details,
         shortDescription:
           listing?.short_description ?? row.shortDescription ?? row.description,

@@ -184,6 +184,7 @@ export class ProductHistory extends Auditable {
   @Column({ type: 'enum', enum: BOOLEAN_TYPE, default: BOOLEAN_TYPE.N })
   is_stock_clearance: string;
 
+  @Index('IDX_product_history_original_product_id')
   @Column({ nullable: true })
   original_product_id: string;
 

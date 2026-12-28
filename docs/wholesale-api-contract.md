@@ -313,6 +313,8 @@ The shop must be owned by the authenticated vendor.
 
 Filters and sort apply before pagination.
 
+Both catalog lists include `portalUnitsSold`, the all-time sum of units in `DELIVERED` and `HAND_OVER` orders across all A2Z shops and variants of the master product. Shop catalog responses also include `shopUnitsSold` for the authenticated vendor's selected shop. Both totals default to zero for products without sales.
+
 **Response**
 ```json
 {
@@ -324,6 +326,8 @@ Filters and sort apply before pagination.
       "description": "Single-origin black tea.",
       "images": ["tea-100g-front.jpg", "tea-100g-back.jpg"],
       "stock": 500,
+      "portalUnitsSold": 138,
+      "shopUnitsSold": 12,
       "sellingPrice": "180.00",
       "wholesale": "120.00",
       "suggestedRetail": "180.00",
