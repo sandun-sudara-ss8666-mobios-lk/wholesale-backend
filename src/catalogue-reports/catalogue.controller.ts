@@ -32,6 +32,12 @@ export class CatalogueController {
   ) {
     return this.reports.run(request, user);
   }
+  @Post('products/detail') productDetail(
+    @CurrentUser() user,
+    @Body() request: unknown,
+  ) {
+    return this.reports.productDetail(request, user);
+  }
   @Post('export') async export(
     @CurrentUser() user,
     @Body() request: unknown,
