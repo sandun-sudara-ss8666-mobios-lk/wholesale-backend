@@ -93,6 +93,7 @@ describe('UserGuestService', () => {
       email: 'brandnew@example.com',
       name: 'Brand New',
       phone: '0719999999',
+      vendor_id: 2,
     });
     expect(result).toHaveProperty('guest_token');
     expect(mockUserRepository.create).toHaveBeenCalledWith(
@@ -109,6 +110,7 @@ describe('UserGuestService', () => {
       email: 'john@example.com',
       name: 'John Updated',
       phone: '0779999999',
+      vendor_id: 2,
     });
     expect(result).toHaveProperty('guest_token');
     expect(mockUserRepository.save).toHaveBeenCalledWith(

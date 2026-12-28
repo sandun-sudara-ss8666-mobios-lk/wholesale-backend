@@ -113,37 +113,13 @@ export class OrdersService {
     if (!checkoutGuest && effectiveUserId && !isNaN(effectiveUserId)) {
       userEntity = await this.userRepository.findOne({
         where: { id: effectiveUserId },
+        relations: ['vendor'],
       });
     }
 
     if (isGuest && userEntity && userEntity.user_type !== USER_TYPE.GUEST) {
       throw new UnauthorizedException('Please check the email again to continue as a guest.');
     }
-    if (!checkoutGuest && !userEntity && isGuest) {
-      const guestEmail = this.normalizeEmail(createOrderDto.billing?.email);
-      if (guestEmail) {
-        userEntity = await this.userRepository.findOne({
-          where: { email: guestEmail, user_type: USER_TYPE.GUEST },
-        });
-      }
-      if (!userEntity) {
-        userEntity = await this.userRepository.save(
-          this.userRepository.create({
-            user_type: USER_TYPE.GUEST,
-            email: guestEmail ?? null,
-            name: createOrderDto.billing?.contact_name ?? null,
-            phone: createOrderDto.billing?.contact_phone ?? null,
-            status: STATUS.ACTIVE,
-            is_active: true,
-          }),
-        );
-      }
-    }
-
-    if (!checkoutGuest && isGuest && !userEntity) {
-      throw new BadRequestException('Guest user not found for checkout');
-    }
-
     // ── 5. Address Creation & Address Saving ────────────────────────────────
     if (checkoutGuest && this.normalizeEmail(createOrderDto.shipping?.email ?? createOrderDto.billing?.email) !== user.email) {
       throw new BadRequestException('Checkout email changed. Please review the order.');
@@ -225,23 +201,46 @@ export class OrdersService {
             quote,
           });
         }
+        const shop = await manager.findOneOrFail(Shop, {
+          where: { id: quote.shop_id }, relations: ['vendor'],
+        });
+        if (checkoutGuest && Number(user.vendorId) !== shop.vendor.id) {
+          throw new ForbiddenException('Checkout token belongs to a different shop');
+        }
+        if (!isGuest && userEntity?.vendor?.id !== shop.vendor.id) {
+          throw new ForbiddenException('Customer account belongs to a different shop');
+        }
         if (checkoutGuest) {
           const matches = await manager.find(User, {
-            where: { email: user.email, is_deleted: false },
+            where: { email: user.email, vendor: { id: shop.vendor.id }, is_deleted: false },
             lock: { mode: 'pessimistic_write' },
           });
           const receiptOnly = user.registered || matches.some(row => row.user_type !== USER_TYPE.GUEST);
-          linkedUser = receiptOnly ? null : matches[0] ?? await manager.save(User, manager.create(User, {
+          linkedUser = receiptOnly ? null : matches[0] ??
+            await this.adoptLegacyGuest(user.email, shop, manager) ?? await manager.save(User, manager.create(User, {
             email: user.email,
             name: createOrderDto.shipping?.contact_name ?? createOrderDto.billing.contact_name,
             phone: createOrderDto.shipping?.contact_phone ?? createOrderDto.billing.contact_phone,
             user_type: USER_TYPE.GUEST, status: STATUS.ACTIVE, is_active: true,
+            vendor: shop.vendor,
+          }));
+        }
+        if (isGuest && !checkoutGuest && linkedUser?.vendor?.id && linkedUser.vendor.id !== shop.vendor.id) {
+          throw new ForbiddenException('Guest account belongs to a different shop');
+        }
+        if (isGuest && !checkoutGuest && linkedUser?.vendor?.id !== shop.vendor.id) {
+          const guestEmail = this.normalizeEmail(linkedUser?.email ?? createOrderDto.billing?.email);
+          const guest = guestEmail ? await manager.findOne(User, {
+            where: { email: guestEmail, user_type: USER_TYPE.GUEST,
+              vendor: { id: shop.vendor.id }, is_deleted: false },
+          }) : null;
+          linkedUser = guest ?? await this.adoptLegacyGuest(guestEmail, shop, manager) ?? await manager.save(User, manager.create(User, {
+            email: guestEmail, name: linkedUser?.name ?? createOrderDto.billing?.contact_name,
+            phone: linkedUser?.phone ?? createOrderDto.billing?.contact_phone, user_type: USER_TYPE.GUEST,
+            status: STATUS.ACTIVE, is_active: true, vendor: shop.vendor,
           }));
         }
         if (isGuest && linkedUser && createOrderDto.create_account) {
-          const shop = await manager.findOneOrFail(Shop, {
-            where: { id: quote.shop_id }, relations: ['vendor'],
-          });
           linkedUser.vendor = shop.vendor;
           const result = await this.handleGuestCustomer(linkedUser, createOrderDto.create_account, manager);
           linkedUser = result.linkedUser;
@@ -724,6 +723,22 @@ export class OrdersService {
   private normalizeEmail(email?: string | null): string | null {
     const normalizedEmail = email?.trim().toLowerCase();
     return normalizedEmail || null;
+  }
+
+  private async adoptLegacyGuest(email: string | null, shop: Shop, manager: EntityManager): Promise<User | null> {
+    if (!email) return null;
+    const candidates = await manager.query(`
+      SELECT u.id FROM users u INNER JOIN orders o ON o.userId = u.id
+      WHERE u.email = ? AND u.user_type = 'GUEST' AND u.is_deleted = 0 AND u.vendorId IS NULL
+      GROUP BY u.id HAVING COUNT(DISTINCT o.shopId) = 1 AND MIN(o.shopId) = ? LIMIT 1
+    `, [email, shop.id]);
+    if (!candidates.length) return null;
+    const guest = await manager.findOne(User, {
+      where: { id: candidates[0].id }, relations: ['vendor'], lock: { mode: 'pessimistic_write' },
+    });
+    if (!guest || guest.vendor) return null;
+    guest.vendor = shop.vendor;
+    return manager.save(User, guest);
   }
 
   async exportOrdersToExcel(createOrderDto: CreateOrderDto, res: any) {

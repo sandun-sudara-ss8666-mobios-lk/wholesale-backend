@@ -117,20 +117,20 @@ export class UserService {
     validateParams(updateUserDto, ['id']);
     const { id, email, phone, f_name, l_name, image, company_name, company_contact_number, designation, br_document, br_number } = updateUserDto;
     // Find the user by ID
-    const user = await this.userRepository.findOne({ where: { id } });
+    const user = await this.userRepository.findOne({ where: { id }, relations: ['vendor'] });
     if (!user) {
       throw new NotFoundException('User not found');
     }
     // Validate and update user details
     if (email && email !== user.email) {
-      const existingEmailUser = await this.userRepository.findOne({ where: { email } });
-      if (existingEmailUser) {
+      const existingEmailUser = await this.userRepository.findOne({ where: { email, vendor: { id: user.vendor?.id } } });
+      if (existingEmailUser && existingEmailUser.id !== user.id) {
         throw new NotFoundException('Email already exists. Please use a different email.');
       }
     }
     if (phone && phone !== user.phone) {
-      const existingPhoneUser = await this.userRepository.findOne({ where: { phone } });
-      if (existingPhoneUser) {
+      const existingPhoneUser = await this.userRepository.findOne({ where: { phone, vendor: { id: user.vendor?.id } } });
+      if (existingPhoneUser && existingPhoneUser.id !== user.id) {
         throw new NotFoundException('Phone number already exists. Please use a different phone number.');
       }
     }
@@ -213,27 +213,30 @@ export class UserService {
     return plainToInstance(User, user);
   }
 
-  async findRegisteredCheckoutUser(email: string) {
+  async findRegisteredCheckoutUser(email: string, vendorId: number) {
     return this.userRepository.createQueryBuilder('user')
       .where('user.email = :email AND user.user_type <> :guest AND user.is_deleted = false',
         { email, guest: USER_TYPE.GUEST })
+      .andWhere('user.vendorId = :vendorId', { vendorId })
       .getOne();
   }
 
-  async findUserByEmail(email: string): Promise<User> {
+  async findUserByEmail(email: string, vendorId: number): Promise<User> {
     return this.userRepository
       .createQueryBuilder('user')
       .leftJoin('user.vendor', 'vendor')
       .where('user.email = :email', { email })
+      .andWhere('vendor.id = :vendorId', { vendorId })
       .addSelect(['vendor.id'])
       .getOne();
   }
 
-  async findUserByPhone(phone: string): Promise<User> {
+  async findUserByPhone(phone: string, vendorId: number): Promise<User> {
     return this.userRepository
       .createQueryBuilder('user')
       .leftJoin('user.vendor', 'vendor')
       .where('user.phone = :phone', { phone })
+      .andWhere('vendor.id = :vendorId', { vendorId })
       .addSelect(['vendor.id'])
       .getOne();
   }

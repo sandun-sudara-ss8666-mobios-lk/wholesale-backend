@@ -31,6 +31,7 @@ export class AuthService {
     email: string;
     name?: string;
     phone?: string;
+    vendor_id?: number;
   }): Promise<{
     is_user_account: boolean;
     is_guest_account: boolean;
@@ -42,18 +43,22 @@ export class AuthService {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
+    const vendorId = Number(data.vendor_id);
+    if (!Number.isSafeInteger(vendorId) || vendorId < 1) {
+      throw new BadRequestException('Vendor ID is required');
+    }
 
     if (data.checkout) {
-      const registered = Boolean(await this.userService.findRegisteredCheckoutUser(normalizedEmail));
+      const registered = Boolean(await this.userService.findRegisteredCheckoutUser(normalizedEmail, vendorId));
       return {
         is_user_account: registered,
         is_guest_account: !registered,
-        guest_token: this.userGuestService.checkoutToken(normalizedEmail, registered),
+        guest_token: this.userGuestService.checkoutToken(normalizedEmail, registered, vendorId),
       };
     }
 
     // 1. Check if registered user account exists
-    const existingUser = await this.userService.findUserByEmail(normalizedEmail);
+    const existingUser = await this.userService.findUserByEmail(normalizedEmail, vendorId);
     if (existingUser) {
       return {
         is_user_account: true,
@@ -63,7 +68,7 @@ export class AuthService {
     }
 
     // 2. Check if guest account exists with this email (Option 3B: keep existing untouched)
-    const existingGuest = await this.userGuestService.findByEmail(normalizedEmail);
+    const existingGuest = await this.userGuestService.findByEmail(normalizedEmail, vendorId);
     if (existingGuest) {
       const token = this.userGuestService.generateToken(existingGuest.id);
       return {
@@ -78,6 +83,7 @@ export class AuthService {
       email: normalizedEmail,
       name: data?.name,
       phone: data?.phone,
+      vendor_id: vendorId,
     });
     return {
       is_user_account: false,
@@ -205,7 +211,7 @@ export class AuthService {
       throw new BadRequestException('Vendor ID is required');
     }
 
-    const user = await this.userService.findUserByEmail(email);
+    const user = await this.userService.findUserByEmail(email, vendor_id);
 
     if (!user || user.vendor?.id !== vendor_id) {
       throw new BadRequestException('Invalid email or vendor');
@@ -224,7 +230,7 @@ export class AuthService {
       throw new BadRequestException('Vendor ID is required');
     }
 
-    const user = await this.userService.findUserByPhone(phone);
+    const user = await this.userService.findUserByPhone(phone, vendor_id);
     if (!user || user.vendor?.id !== vendor_id) {
       throw new BadRequestException('Invalid email or vendor');
     }
@@ -511,7 +517,7 @@ export class AuthService {
     return this.jwtService.decode(token) as any;
   }
 
-  async sendForgotPasswordOTP(identifier: string, role: string): Promise<any> {
+  async sendForgotPasswordOTP(identifier: string, role: string, vendorId?: number): Promise<any> {
     // Check if identifier is email or phone number
     const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier);
 
@@ -525,13 +531,16 @@ export class AuthService {
         'Invalid role. Must be either "user" or "vendor".',
       );
     }
+    if (role === 'user' && (!Number.isSafeInteger(Number(vendorId)) || Number(vendorId) < 1)) {
+      throw new BadRequestException('Vendor ID is required');
+    }
 
     // Find the user or vendor based on the role
     let user = null;
     let vendor = null;
 
     if (role === 'user') {
-      user = await this.userService.findUserByEmail(identifier);
+      user = await this.userService.findUserByEmail(identifier, Number(vendorId));
       if (!user) {
         throw new BadRequestException(
           'User not found with the provided email.',
@@ -576,6 +585,7 @@ export class AuthService {
     identifier: string,
     role: string,
     otp: string,
+    vendorId?: number,
   ): Promise<any> {
     // Check if identifier is email or phone number
     const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier);
@@ -590,13 +600,16 @@ export class AuthService {
         'Invalid role. Must be either "user" or "vendor".',
       );
     }
+    if (role === 'user' && (!Number.isSafeInteger(Number(vendorId)) || Number(vendorId) < 1)) {
+      throw new BadRequestException('Vendor ID is required');
+    }
 
     // Find the user or vendor based on the role
     let user = null;
     let vendor = null;
 
     if (role === 'user') {
-      user = await this.userService.findUserByEmail(identifier);
+      user = await this.userService.findUserByEmail(identifier, Number(vendorId));
       if (!user) {
         throw new BadRequestException(
           'User not found with the provided email.',
@@ -634,9 +647,10 @@ export class AuthService {
     role: string,
     otp: string,
     newPassword: string,
+    vendorId?: number,
   ): Promise<any> {
     // Verify OTP before updating password
-    await this.verifyForgotPasswordOTP(identifier, role, otp);
+    await this.verifyForgotPasswordOTP(identifier, role, otp, vendorId);
 
     // Hash the new password
     const hashedPassword = await bcrypt.hash(newPassword, 10);
@@ -644,7 +658,7 @@ export class AuthService {
     let entityUpdated = false;
 
     if (role === 'user') {
-      const user = await this.userService.findUserByEmail(identifier);
+      const user = await this.userService.findUserByEmail(identifier, Number(vendorId));
       if (user) {
         await this.userService.updatePassword(user.id, hashedPassword);
         entityUpdated = true;

@@ -1,4 +1,5 @@
-import { IsBoolean, IsEmail, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsEmail, IsInt, IsNotEmpty, IsOptional, IsPositive, IsString } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class CheckAccountDto {
   @IsOptional()
@@ -16,4 +17,9 @@ export class CheckAccountDto {
   @IsOptional()
   @IsString()
   phone?: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @IsPositive()
+  vendor_id: number;
 }
