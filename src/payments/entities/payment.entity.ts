@@ -69,6 +69,9 @@ export class Payment extends Auditable {
   @Column({ type: 'double' })
   amount: number;
 
+  @Column({ type: 'json', nullable: true })
+  bundle_snapshot: { bundle_package_days: number; sms_credit_count: number; product_count: number; banner_count: number; feature_product_count: number; bundle_package_name: string } | null;
+
   @Column({ type: 'varchar', nullable: true })
   remark: string;
 

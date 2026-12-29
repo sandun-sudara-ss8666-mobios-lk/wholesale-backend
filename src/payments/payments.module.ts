@@ -15,6 +15,7 @@ import { ConfigurationModule } from 'src/configuration/configuration.module';
 import { CartModule } from 'src/cart/cart.module';
 import { ProductAttributeCombination } from 'src/product-attribute-combination/entities/product-attribute-combination.entity';
 import { Product } from 'src/product/entities/product.entity';
+import { SmsCreditModule } from 'src/sms-credit/sms-credit.module';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { Product } from 'src/product/entities/product.entity';
     VendorModule,
     ConfigurationModule,
     CartModule,
+    SmsCreditModule,
   ],
   controllers: [PaymentsController],
   providers: [PaymentsService],

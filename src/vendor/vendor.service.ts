@@ -1726,6 +1726,8 @@ export class VendorService {
       subscription: {
         subscriptionPlan,
         availableProducts: Math.max(planSlots - adoptedProducts, 0),
+        productLimit: planSlots,
+        usedProducts: adoptedProducts,
       },
       bundles: bundles.filter((b) => b !== null),
     };

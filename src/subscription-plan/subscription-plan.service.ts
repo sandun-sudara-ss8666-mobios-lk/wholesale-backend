@@ -84,6 +84,7 @@ export class SubscriptionPlanService {
         const definitions = [
           ['product_limit', 'Product Count', FeatureValueType.INTEGER],
           ['banner_limit', 'Banner Count', FeatureValueType.INTEGER],
+          ['sms_credits', 'SMS notifications', FeatureValueType.INTEGER],
           ['quotation_enabled', 'Quotations', FeatureValueType.BOOLEAN],
           ['store_enabled', 'Storefront', FeatureValueType.BOOLEAN],
           ['verified_badge_enabled', 'Verified Badge', FeatureValueType.BOOLEAN],
@@ -129,6 +130,11 @@ export class SubscriptionPlanService {
         is_quotation_enabled: dto.is_quotation_enabled,
         is_store_enabled: dto.is_store_enabled,
         is_verified_badge_enabled: dto.is_verified_badge_enabled,
+        sms_notifications_enabled: dto.sms_notifications_enabled ?? false,
+        sms_included_credits: dto.sms_included_credits ?? 0,
+        sms_price_cents: dto.sms_price_cents ?? null,
+        sms_warning_threshold: dto.sms_warning_threshold ?? 20,
+        sms_bundle_topups_enabled: dto.sms_bundle_topups_enabled ?? false,
         is_default: 'N',
         price: dto.price,
         setup_price: dto.setup_price ?? 0,
@@ -179,6 +185,11 @@ export class SubscriptionPlanService {
         is_quotation_enabled: dto.is_quotation_enabled,
         is_store_enabled: dto.is_store_enabled,
         is_verified_badge_enabled: dto.is_verified_badge_enabled,
+        sms_notifications_enabled: dto.sms_notifications_enabled ?? false,
+        sms_included_credits: dto.sms_included_credits ?? 0,
+        sms_price_cents: dto.sms_price_cents ?? plan.sms_price_cents,
+        sms_warning_threshold: dto.sms_warning_threshold ?? 20,
+        sms_bundle_topups_enabled: dto.sms_bundle_topups_enabled ?? false,
         price: dto.price,
         setup_price: dto.setup_price ?? plan.setup_price,
         subscription_days: dto.subscription_days,
@@ -194,7 +205,7 @@ export class SubscriptionPlanService {
           where: { plan_id: saved.id }, relations: ['feature'],
         });
         for (const assignment of assignments) {
-          if (['product_limit', 'banner_limit'].includes(assignment.feature.feature_key) &&
+          if (['product_limit', 'banner_limit', 'sms_credits'].includes(assignment.feature.feature_key) &&
               !selected.some(item => item.feature_id === assignment.feature_id || item.feature_key === assignment.feature.feature_key)) {
             await manager.remove(assignment);
           }
@@ -681,7 +692,11 @@ export class SubscriptionPlanService {
     manager: EntityManager,
     existing?: SubscriptionPlanFeature | null,
   ): Promise<SubscriptionPlanFeature> {
-    if (['product_limit', 'banner_limit'].includes(feature.feature_key) &&
+    if (feature.feature_key === 'sms_credits' &&
+        (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > 2147483647)) {
+      throw this.invalidValue(feature, 'a whole number from 0 to 2,147,483,647');
+    }
+    if (['product_limit', 'banner_limit', 'sms_credits'].includes(feature.feature_key) &&
         (typeof value !== 'number' || !Number.isInteger(value) || value < 0)) {
       throw this.invalidValue(feature, 'a non-negative integer');
     }
