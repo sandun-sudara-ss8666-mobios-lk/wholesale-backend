@@ -4,6 +4,7 @@ import {
   IsNumber,
   IsNotEmpty,
   IsBoolean,
+  Max,
   IsOptional,
   Min,
   ValidateNested,
@@ -54,6 +55,31 @@ export class CreateSubscriptionPlanDto {
   @IsOptional()
   @IsBoolean()
   is_active?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  sms_notifications_enabled?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(2147483647)
+  sms_included_credits?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  sms_price_cents?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  sms_warning_threshold?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  sms_bundle_topups_enabled?: boolean;
 
   @IsOptional()
   @IsArray()

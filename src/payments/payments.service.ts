@@ -35,6 +35,8 @@ import { VendorBankDetails } from 'src/vendor/entities/vendor-bank-details.entit
 import * as dayjs from 'dayjs';
 import { randomBytes } from 'crypto';
 import axios from 'axios';
+import { SmsCreditService } from 'src/sms-credit/sms-credit.service';
+import { settleBundlePayment } from './bundle-settlement';
 
 @Injectable()
 export class PaymentsService {
@@ -62,6 +64,7 @@ export class PaymentsService {
     private readonly vendorService: VendorService,
     private readonly configService: ConfigurationService,
     private readonly cartService: CartService,
+    private readonly smsCreditService: SmsCreditService,
   ) {}
 
   // async createPayment(createPaymentDto: CreatePaymentDto): Promise<{ payment: Payment, gatewayUrl?: string }> {
@@ -202,6 +205,8 @@ export class PaymentsService {
 
     if (data_type === DATA_TYPE.ORDER_PAYMENT) throw new BadRequestException('Checkout creates the COD payment record');
     if (!vendor_id) throw new BadRequestException('Vendor ID required for this data_type');
+    if (![PAYMENT_METHOD.CARD, PAYMENT_METHOD.BANK_TRANSFER, PAYMENT_METHOD.CASH].includes(payment_method as PAYMENT_METHOD)) throw new BadRequestException('Unsupported payment method');
+    if (payment_method !== PAYMENT_METHOD.CARD && !ref_image?.trim()) throw new BadRequestException('A payment receipt is required');
 
     // Resolve vendor/user + address/email (only what we need)
     let vendor: Vendor | null = null;
@@ -220,6 +225,7 @@ export class PaymentsService {
         relations: ['subscriptionPlan'],
       });
       if (!vendor) throw new NotFoundException('Vendor not found');
+      if (vendor.is_deleted || vendor.subscription_status === 'SUSPENDED') throw new BadRequestException('This reseller account cannot make purchases');
 
       const shop = await this.shopRepository.findOne({
         where: { vendor: { id: vendor_id } },
@@ -263,6 +269,7 @@ export class PaymentsService {
     if (data_type === DATA_TYPE.SUBSCRIPTION_PAYMENT || data_type === DATA_TYPE.SUBSCRIPTION_UPGRADE) {
       const sub = await this.subscriptionPlanRepository.findOne({ where: { id: data_id } });
       if (!sub) throw new NotFoundException('Subscription plan not found');
+      if (!sub.is_active) throw new BadRequestException('Subscription plan is inactive');
       if (data_type === DATA_TYPE.SUBSCRIPTION_PAYMENT && (!vendor?.subscriptionPlan || vendor.subscriptionPlan.id !== data_id)) {
         throw new BadRequestException('Vendor does not belong to this subscription plan');
       }
@@ -270,15 +277,47 @@ export class PaymentsService {
     } else if (data_type === DATA_TYPE.BUNDLE_BUY) {
       const bundle = await this.bundlePackageRepository.findOne({ where: { id: data_id } });
       if (!bundle) throw new NotFoundException('Bundle not found');
+      if (bundle.is_hidden === 'Y' || bundle.bundle_package_days < 1) throw new BadRequestException('Bundle is not available for purchase');
+      if (bundle.sms_credit_count > 0) {
+        if (!vendor?.subscriptionPlan?.sms_notifications_enabled || !vendor.subscriptionPlan.sms_bundle_topups_enabled) throw new BadRequestException('Your subscription does not allow SMS bundle top-ups');
+        const plan = vendor.subscriptionPlan;
+        if (!plan.is_active || (plan.is_default !== 'Y' && (!vendor.billing_date ||
+          dayjs().isAfter(dayjs(vendor.billing_date).add(plan.subscription_days + plan.grace_period_days, 'day'))))) {
+          throw new BadRequestException('An active subscription is required for SMS bundle top-ups');
+        }
+        if (payment_method === PAYMENT_METHOD.CARD) throw new BadRequestException('Online payment is unavailable for SMS bundles. Use bank transfer.');
+      }
+      payment.bundle_snapshot = {
+        bundle_package_name: bundle.bundle_package_name, bundle_package_days: bundle.bundle_package_days,
+        sms_credit_count: bundle.sms_credit_count || 0, product_count: bundle.product_count || 0,
+        banner_count: bundle.banner_count || 0, feature_product_count: bundle.feature_product_count || 0,
+      };
       payment.amount = bundle.price;
     } else {
       throw new BadRequestException('Invalid data_type');
     }
 
     // Common fields
-    payment.reference_number = `REF-${Date.now()}`;
+    if (!Number.isFinite(payment.amount) || payment.amount < 0) throw new BadRequestException('Package price is invalid');
+    payment.reference_number = `REF-${Date.now()}-${randomBytes(6).toString('hex')}`;
     payment.return_url = return_url_base ?? null;
     payment.txn_type = 'ADMIN';
+
+    if (payment_method === PAYMENT_METHOD.BANK_TRANSFER && dto.requestId) {
+      const saved = await this.paymentRepository.manager.transaction(async tx => {
+        await tx.findOne(Vendor, { where: { id: vendor_id }, lock: { mode: 'pessimistic_write' } });
+        const previous = await tx.findOne(Payment, { where: { vendor: { id: vendor_id }, clientRef: dto.requestId } });
+        if (previous) {
+          if (Number(previous.data_id) !== Number(data_id) || previous.data_type !== data_type || previous.payment_method !== payment_method) {
+            throw new BadRequestException('Payment request reference is already used for another package');
+          }
+          return previous;
+        }
+        payment.clientRef = dto.requestId;
+        return tx.save(payment);
+      });
+      return { payment: saved };
+    }
 
     // For CARD: populate payer fields (optional but nice to have)
     if (payment_method === PAYMENT_METHOD.CARD) {
@@ -287,6 +326,7 @@ export class PaymentsService {
       payment.surname = surname ?? '';
       payment.forename = forename ?? '';
       payment.email = email ?? '';
+      payment.mobile = mobile ?? '';
     }
 
     // Save first to get an ID
@@ -406,7 +446,7 @@ export class PaymentsService {
   async view(id: number): Promise<any> {
     const payment = await this.paymentRepository.findOne({
       where: { id },
-      relations: ['vendor', 'user'],
+      relations: ['vendor', 'vendor.subscriptionPlan', 'user'],
     });
   
     if (!payment) {
@@ -468,7 +508,7 @@ export class PaymentsService {
         const bundle = await this.bundlePackageRepository.findOne({
           where: { id: payment.data_id },
         });
-        result.bundle = bundle;
+        result.bundle = payment.bundle_snapshot ? { ...bundle, ...payment.bundle_snapshot } : bundle;
         break;
       }
   
@@ -503,10 +543,18 @@ export class PaymentsService {
   ): Promise<any> {
     const payment = await this.paymentRepository.findOne({
       where: { id: paymentId },
-      relations: ['vendor', 'user'],
+      relations: ['vendor', 'vendor.subscriptionPlan', 'user'],
     });
 
     if (!payment) throw new NotFoundException('Payment not found');
+
+    if (payment.data_type === DATA_TYPE.BUNDLE_BUY) {
+      if (user?.role !== 'admin' || user.roleType !== 'admin') throw new ForbiddenException();
+      const settled = await this.paymentRepository.manager.transaction(tx =>
+        settleBundlePayment(tx, paymentId, status, this.smsCreditService, payment_reject_note));
+      return { payment_id: settled.id, status: settled.payment_status, is_processed: settled.is_processed,
+        data_type: settled.data_type, message: status === PAYMENT_STATUS_METHOD.SUCCESS ? 'Bundle payment approved' : 'Bundle payment rejected' };
+    }
 
     if (payment.data_type === DATA_TYPE.ORDER_PAYMENT) {
       if (user?.role !== 'admin' || user.roleType !== 'admin')
@@ -572,17 +620,22 @@ export class PaymentsService {
   }
 
   private async processSuccessfulPayment(payment: Payment) {
-    if (payment.data_type === DATA_TYPE.BUNDLE_BUY) {
-      await this.vendorService.addBundlePackage(payment.vendor.id, payment.data_id);
-      payment.is_processed = 'Y';
-    }
-    else if (payment.data_type === DATA_TYPE.SUBSCRIPTION_PAYMENT) {
+    // Bundle payments are handled by the locked transaction in settleBundlePayment.
+    if (payment.data_type === DATA_TYPE.SUBSCRIPTION_PAYMENT) {
       await this.vendorRepository.update(payment.vendor.id, { billing_date: new Date(), is_subscription_expired: 'N' });
+      const plan = await this.subscriptionPlanRepository.findOne({ where: { id: payment.data_id } });
+      if (plan?.sms_notifications_enabled && plan.sms_included_credits > 0) {
+        await this.smsCreditService.allocateSubscription(payment.vendor.id, `PAYMENT:${payment.id}`, plan.sms_included_credits, plan.subscription_days + plan.grace_period_days);
+      }
       payment.is_processed = 'Y';
     }
     else if (payment.data_type === DATA_TYPE.SUBSCRIPTION_UPGRADE) {
       await this.vendorService.changeSubscriptionPlan(payment.vendor.id, payment.data_id);
       await this.vendorRepository.update(payment.vendor.id, { billing_date: new Date(), is_subscription_expired: 'N' });
+      const plan = await this.subscriptionPlanRepository.findOne({ where: { id: payment.data_id } });
+      if (plan?.sms_notifications_enabled && plan.sms_included_credits > 0) {
+        await this.smsCreditService.allocateSubscription(payment.vendor.id, `PAYMENT:${payment.id}`, plan.sms_included_credits, plan.subscription_days + plan.grace_period_days);
+      }
       payment.is_processed = 'Y';
     }
     else if (payment.data_type === DATA_TYPE.ORDER_PAYMENT) {
@@ -612,7 +665,7 @@ export class PaymentsService {
 
     const payment = await this.paymentRepository.findOne({
       where: { tr_id: trId, merchant_rid: merchantRID },
-      relations: ['vendor', 'user'],
+          relations: ['vendor', 'vendor.subscriptionPlan', 'user'],
     });
 
     if (!payment) throw new NotFoundException('Payment not found for given trId/merchantRID');
@@ -638,7 +691,15 @@ export class PaymentsService {
     console.log("checkRes", checkRes);
 
     const status = checkRes?.data?.data?.status;
+    if (status == null) throw new BadRequestException('Payment gateway did not return a settlement decision');
     const isSuccess = status === 0;
+
+    if (payment.data_type === DATA_TYPE.BUNDLE_BUY) {
+      await this.paymentRepository.manager.transaction(tx => settleBundlePayment(tx, payment.id,
+        isSuccess ? PAYMENT_STATUS_METHOD.SUCCESS : PAYMENT_STATUS_METHOD.FAILED, this.smsCreditService,
+        isSuccess ? undefined : 'Gateway declined payment', true));
+      return isSuccess;
+    }
 
     payment.is_checked = 'Y';
     payment.bank_ref_id = trId;

@@ -42,7 +42,7 @@ export class SmsService {
       this.logger.warn(
         `New product SMS delivery failed${response?.status ? ` (HTTP ${response.status})` : ''}.`,
       );
-      return { sent: false, reason: 'SMS_FAILED' };
+      return { sent: false, reason: response?.status && response.status < 500 ? 'SMS_FAILED' : 'SMS_UNKNOWN' };
     }
   }
 }

@@ -5,7 +5,7 @@ import { Product } from '../product/entities/product.entity';
 import { Shop } from '../shop/entities/shop.entity';
 import { ShopBanner } from '../shop-banner/entities/shop-banner.entity';
 import { SubscriptionPlanFeature } from './entities/subscription-plan-feature.entity';
-import dayjs from 'dayjs';
+import * as dayjs from 'dayjs';
 
 type Limit = 'product_limit' | 'banner_limit';
 

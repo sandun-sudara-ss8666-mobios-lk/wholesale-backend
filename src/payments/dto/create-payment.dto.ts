@@ -1,6 +1,10 @@
-import { IsOptional } from 'class-validator';
+import { IsOptional, IsUUID } from 'class-validator';
 
 export class CreatePaymentDto {
+  @IsOptional()
+  @IsUUID()
+  requestId?: string;
+
   @IsOptional()
   vendor_id?: number;
 

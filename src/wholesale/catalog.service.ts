@@ -31,6 +31,7 @@ import { Shop } from '../shop/entities/shop.entity';
 import { Vendor } from '../vendor/entities/vendor.entity';
 import { MailService } from '../mail/mail.service';
 import { SmsService } from '../mail/sms.service';
+import { SmsCreditService } from '../sms-credit/sms-credit.service';
 
 function amount(value: unknown, integer = false): number {
   if (
@@ -83,6 +84,7 @@ export class CatalogService {
     private readonly db: DataSource,
     @Optional() private readonly mailService?: MailService,
     @Optional() private readonly smsService?: SmsService,
+    @Optional() private readonly smsCreditService?: SmsCreditService,
   ) {}
 
   async ownedShop(shopId: number, actor: any) {
@@ -250,12 +252,13 @@ export class CatalogService {
             );
           }
           if (vendor.phone && this.smsService) {
-            sends.push(
-              this.smsService.sendNewProductsSms(
-                vendor.phone,
-                products.map(({ title }) => ({ title })),
-              ),
-            );
+            const send = () => this.smsService!.sendNewProductsSms(vendor.phone, products.map(({ title }) => ({ title })));
+            sends.push(this.smsCreditService
+              ? this.smsCreditService.consume(vendor.id, `CATALOG:${products.map(product => product.id).join(',')}`, send).catch(error => {
+                  this.logger.warn(`Chargeable catalog SMS skipped for vendor ${vendor.id}: ${error.message}`);
+                  return { sent: false, reason: 'SMS_CREDIT_UNAVAILABLE' };
+                })
+              : send());
           }
           return sends;
         }),

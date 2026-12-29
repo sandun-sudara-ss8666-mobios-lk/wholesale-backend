@@ -4,6 +4,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Min,
 } from 'class-validator';
 
 export class CreateBundlePackageDto {
@@ -25,6 +26,11 @@ export class CreateBundlePackageDto {
 
   @IsOptional()
   banner_count: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  sms_credit_count: number;
 
   // @IsBoolean()
   // @IsOptional()

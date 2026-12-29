@@ -10,6 +10,7 @@ import {
   HttpStatus,
   Res,
   Query,
+  ForbiddenException,
 } from '@nestjs/common';
 import { CurrentUser } from '../auth/decorators/user.decorator';
 import { PaymentsService } from './payments.service';
@@ -170,9 +171,14 @@ export class PaymentsController {
   
 
   @Post('create')
-  @Roles('admin', 'vendor', 'user')
-  async createCashPackagePayment(@Body() createPaymentDto: CreatePaymentDto) {
+  @Roles('admin', 'vendor')
+  async createCashPackagePayment(@Body() createPaymentDto: CreatePaymentDto, @CurrentUser() user) {
     try {
+      if (user.role === 'vendor') {
+        if (user.roleType !== 'vendor' || (createPaymentDto.vendor_id && Number(createPaymentDto.vendor_id) !== Number(user.id))) throw new ForbiddenException('Purchases must belong to your reseller account');
+        createPaymentDto.vendor_id = Number(user.id);
+        createPaymentDto.user_id = undefined;
+      }
       const payload =
         await this.paymentsService.createPayment(createPaymentDto);
       return handleApiResponse(

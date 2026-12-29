@@ -45,6 +45,7 @@ export class BundlePackageService {
     bundlePackage.bundle_package_name =
       createBundlePackageDto.bundle_package_name;
     bundlePackage.banner_count = createBundlePackageDto.banner_count;
+    bundlePackage.sms_credit_count = createBundlePackageDto.sms_credit_count ?? 0;
     //   bundlePackage.is_quotation_enabled = createBundlePackageDto.is_quotation_enabled;
     //   bundlePackage.is_store_enabled = createBundlePackageDto.is_store_enabled;
     bundlePackage.bundle_package_days =
@@ -69,6 +70,7 @@ export class BundlePackageService {
     bundlePackage.bundle_package_name =
       createBundlePackageDto.bundle_package_name;
     bundlePackage.banner_count = createBundlePackageDto.banner_count;
+    bundlePackage.sms_credit_count = createBundlePackageDto.sms_credit_count ?? 0;
     //   bundlePackage.is_quotation_enabled = createBundlePackageDto.is_quotation_enabled;
     //   bundlePackage.is_store_enabled = createBundlePackageDto.is_store_enabled;
     bundlePackage.bundle_package_days =

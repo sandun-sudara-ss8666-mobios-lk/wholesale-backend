@@ -51,6 +51,21 @@ export class SubscriptionPlan extends Auditable {
   @Column({ type: 'boolean', default: true })
   is_active: boolean;
 
+  @Column({ type: 'boolean', default: false })
+  sms_notifications_enabled: boolean;
+
+  @Column({ type: 'int', default: 0 })
+  sms_included_credits: number;
+
+  @Column({ type: 'int', nullable: true })
+  sms_price_cents: number | null;
+
+  @Column({ type: 'int', default: 20 })
+  sms_warning_threshold: number;
+
+  @Column({ type: 'boolean', default: false })
+  sms_bundle_topups_enabled: boolean;
+
   @OneToMany(() => Vendor, (o) => o.subscriptionPlan)
   vendor: Vendor[];
 

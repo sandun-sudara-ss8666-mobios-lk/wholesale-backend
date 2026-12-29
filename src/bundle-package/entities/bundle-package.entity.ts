@@ -21,6 +21,9 @@ export class BundlePackage extends Auditable {
   @Column({ type: 'int', default: 0 })
   banner_count: number;
 
+  @Column({ type: 'int', default: 0 })
+  sms_credit_count: number;
+
   // @Column({ type: 'boolean', default: false })
   // is_quotation_enabled : boolean;
 
