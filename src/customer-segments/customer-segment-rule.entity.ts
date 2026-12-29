@@ -23,12 +23,12 @@ export class CustomerSegmentRule {
   @Column({ type: 'int', nullable: true })
   frequencyMax: number | null;
 
-  @Column({ type: 'varchar', length: 16, default: 'MONTH' })
-  frequencyPeriod: 'MONTH' | 'ALL_TIME';
+  @Column({ type: 'varchar', length: 16, default: 'LAST_30_DAYS' })
+  frequencyPeriod: 'LAST_30_DAYS' | 'ALL_TIME' | 'MONTH';
 
   @Column({ type: 'decimal', precision: 15, scale: 2, nullable: true })
   spendMin: number | null;
 
-  @Column({ type: 'varchar', length: 16, default: 'MONTH' })
-  spendPeriod: 'MONTH' | 'ALL_TIME';
+  @Column({ type: 'varchar', length: 16, default: 'LAST_30_DAYS' })
+  spendPeriod: 'LAST_30_DAYS' | 'ALL_TIME' | 'MONTH';
 }

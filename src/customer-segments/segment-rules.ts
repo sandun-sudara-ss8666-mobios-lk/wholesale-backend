@@ -2,7 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 
 export const SEGMENTS = ['BRONZE', 'SILVER', 'GOLD', 'PLATINUM'] as const;
 export type Segment = (typeof SEGMENTS)[number];
-export type Period = 'MONTH' | 'ALL_TIME';
+export type Period = 'LAST_30_DAYS' | 'ALL_TIME';
 
 export type SegmentRule = {
   segment: Segment;
@@ -14,13 +14,15 @@ export type SegmentRule = {
 };
 
 export const DEFAULT_RULES: SegmentRule[] = [
-  { segment: 'BRONZE', frequencyMin: 1, frequencyMax: 2, frequencyPeriod: 'MONTH', spendMin: null, spendPeriod: 'MONTH' },
-  { segment: 'SILVER', frequencyMin: 3, frequencyMax: 5, frequencyPeriod: 'MONTH', spendMin: null, spendPeriod: 'MONTH' },
-  { segment: 'GOLD', frequencyMin: 6, frequencyMax: 10, frequencyPeriod: 'MONTH', spendMin: null, spendPeriod: 'MONTH' },
-  { segment: 'PLATINUM', frequencyMin: 10, frequencyMax: null, frequencyPeriod: 'MONTH', spendMin: null, spendPeriod: 'MONTH' },
+  { segment: 'BRONZE', frequencyMin: 1, frequencyMax: 2, frequencyPeriod: 'LAST_30_DAYS', spendMin: null, spendPeriod: 'LAST_30_DAYS' },
+  { segment: 'SILVER', frequencyMin: 3, frequencyMax: 5, frequencyPeriod: 'LAST_30_DAYS', spendMin: null, spendPeriod: 'LAST_30_DAYS' },
+  { segment: 'GOLD', frequencyMin: 6, frequencyMax: 10, frequencyPeriod: 'LAST_30_DAYS', spendMin: null, spendPeriod: 'LAST_30_DAYS' },
+  { segment: 'PLATINUM', frequencyMin: 10, frequencyMax: null, frequencyPeriod: 'LAST_30_DAYS', spendMin: null, spendPeriod: 'LAST_30_DAYS' },
 ];
 
 export type SegmentMetrics = {
+  last30Count: number;
+  last30Spend: number;
   monthCount: number;
   allCount: number;
   monthSpend: number;
@@ -31,8 +33,8 @@ export function matchingSegment(metrics: SegmentMetrics, rules: SegmentRule[]): 
   for (const segment of [...SEGMENTS].reverse()) {
     const rule = rules.find((item) => item.segment === segment);
     if (!rule) continue;
-    const count = rule.frequencyPeriod === 'MONTH' ? metrics.monthCount : metrics.allCount;
-    const spend = rule.spendPeriod === 'MONTH' ? metrics.monthSpend : metrics.allSpend;
+    const count = rule.frequencyPeriod === 'LAST_30_DAYS' ? metrics.last30Count : metrics.allCount;
+    const spend = rule.spendPeriod === 'LAST_30_DAYS' ? metrics.last30Spend : metrics.allSpend;
     if (rule.frequencyMin !== null && count < rule.frequencyMin) continue;
     if (rule.frequencyMax !== null && count > rule.frequencyMax) continue;
     if (rule.spendMin !== null && spend < rule.spendMin) continue;
@@ -53,8 +55,8 @@ export function validateRules(input: unknown): SegmentRule[] {
   if (new Set(rules.map((rule) => rule?.segment)).size !== 4 ||
     rules.some((rule) =>
       !SEGMENTS.includes(rule?.segment) ||
-      !['MONTH', 'ALL_TIME'].includes(rule?.frequencyPeriod) ||
-      !['MONTH', 'ALL_TIME'].includes(rule?.spendPeriod) ||
+      !['LAST_30_DAYS', 'ALL_TIME'].includes(rule?.frequencyPeriod) ||
+      !['LAST_30_DAYS', 'ALL_TIME'].includes(rule?.spendPeriod) ||
       !validNumber(rule?.frequencyMin, true) ||
       !validNumber(rule?.frequencyMax, true) ||
       !validNumber(rule?.spendMin, false) ||

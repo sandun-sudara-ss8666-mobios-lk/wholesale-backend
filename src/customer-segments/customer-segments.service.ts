@@ -11,6 +11,8 @@ type CustomerRow = {
   email: string | null;
   phone: string | null;
   user_type: string;
+  last30Count: number;
+  last30Spend: number;
   monthCount: number;
   allCount: number;
   monthSpend: number;
@@ -44,9 +46,9 @@ export class CustomerSegmentsService {
         segment,
         frequencyMin: rule.frequencyMin === null ? null : Number(rule.frequencyMin),
         frequencyMax: rule.frequencyMax === null ? null : Number(rule.frequencyMax),
-        frequencyPeriod: rule.frequencyPeriod,
+        frequencyPeriod: rule.frequencyPeriod === 'MONTH' ? 'LAST_30_DAYS' : rule.frequencyPeriod,
         spendMin: rule.spendMin === null ? null : Number(rule.spendMin),
-        spendPeriod: rule.spendPeriod,
+        spendPeriod: rule.spendPeriod === 'MONTH' ? 'LAST_30_DAYS' : rule.spendPeriod,
       };
     });
   }
@@ -70,10 +72,13 @@ export class CustomerSegmentsService {
 
   private async rowsFor(shop: Shop, rules: SegmentRule[]): Promise<CustomerRow[]> {
     const now = new Date();
+    const last30Start = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
     const rows = await this.shops.manager.query(`
       SELECT u.id, u.name, u.email, u.phone, u.user_type,
+        COALESCE(m.last30Count, 0) AS last30Count,
+        COALESCE(m.last30Spend, 0) AS last30Spend,
         COALESCE(m.monthCount, 0) AS monthCount,
         COALESCE(m.allCount, 0) AS allCount,
         COALESCE(m.monthSpend, 0) AS monthSpend,
@@ -82,6 +87,10 @@ export class CustomerSegmentsService {
       FROM users u
       LEFT JOIN (
         SELECT o.userId AS userId,
+          SUM(CASE WHEN o.status IN ('DELIVERED','HAND_OVER','COMPLETED')
+            AND o.created_datetime >= ? AND o.created_datetime <= ? THEN 1 ELSE 0 END) AS last30Count,
+          SUM(CASE WHEN o.status IN ('DELIVERED','HAND_OVER','COMPLETED')
+            AND o.created_datetime >= ? AND o.created_datetime <= ? THEN o.total ELSE 0 END) AS last30Spend,
           SUM(CASE WHEN o.status IN ('DELIVERED','HAND_OVER','COMPLETED')
             AND o.created_datetime >= ? AND o.created_datetime < ? THEN 1 ELSE 0 END) AS monthCount,
           SUM(CASE WHEN o.status IN ('DELIVERED','HAND_OVER','COMPLETED') THEN 1 ELSE 0 END) AS allCount,
@@ -93,9 +102,10 @@ export class CustomerSegmentsService {
       ) m ON m.userId = u.id
       WHERE u.is_deleted = 0 AND (u.vendorId = ? OR (u.vendorId IS NULL AND m.userId IS NOT NULL))
       ORDER BY u.id DESC
-    `, [monthStart, nextMonth, monthStart, nextMonth, shop.id, shop.vendor.id]);
+    `, [last30Start, now, last30Start, now, monthStart, nextMonth, monthStart, nextMonth, shop.id, shop.vendor.id]);
     return rows.map((row) => {
       const metrics = {
+        last30Count: Number(row.last30Count), last30Spend: Number(row.last30Spend),
         monthCount: Number(row.monthCount), allCount: Number(row.allCount),
         monthSpend: Number(row.monthSpend), allSpend: Number(row.allSpend),
       };
@@ -151,9 +161,9 @@ export class CustomerSegmentsService {
       return `"${text.replace(/"/g, '""')}"`;
     };
     return [
-      ['Customer ID', 'Name', 'Email', 'Phone', 'Type', 'Segment', 'Monthly orders', 'Monthly spend', 'All orders', 'All spend', 'Last active'].join(','),
+      ['Customer ID', 'Name', 'Email', 'Phone', 'Type', 'Segment', 'Orders last 30 days', 'Spend last 30 days', 'All orders', 'All spend', 'Last active'].join(','),
       ...rows.map((row) => [row.id, row.name, row.email, row.phone, row.user_type, row.segment,
-        row.monthCount, row.monthSpend, row.allCount, row.allSpend, row.lastActive?.toISOString?.() ?? row.lastActive]
+        row.last30Count, row.last30Spend, row.allCount, row.allSpend, row.lastActive?.toISOString?.() ?? row.lastActive]
         .map(escape).join(',')),
     ].join('\r\n');
   }

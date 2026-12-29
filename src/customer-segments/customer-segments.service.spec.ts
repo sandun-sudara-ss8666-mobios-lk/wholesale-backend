@@ -10,21 +10,44 @@ describe('CustomerSegmentsService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     shops.findOne.mockResolvedValue(shop);
+    storedRules.find.mockResolvedValue([]);
     query.mockResolvedValue([
-      { id: 1, name: 'One', email: 'one@example.test', phone: null, user_type: 'GUEST', monthCount: '10', allCount: '12', monthSpend: '2500', allSpend: '3000', lastActive: null },
-      { id: 2, name: 'Two', email: 'two@example.test', phone: null, user_type: 'NON_CORPORATE', monthCount: '0', allCount: '3', monthSpend: '0', allSpend: '100', lastActive: null },
+      { id: 1, name: 'One', email: 'one@example.test', phone: null, user_type: 'GUEST', last30Count: '10', last30Spend: '2500', monthCount: '8', allCount: '12', monthSpend: '2000', allSpend: '3000', lastActive: null },
+      { id: 2, name: 'Two', email: 'two@example.test', phone: null, user_type: 'NON_CORPORATE', last30Count: '0', last30Spend: '0', monthCount: '0', allCount: '3', monthSpend: '0', allSpend: '100', lastActive: null },
     ]);
   });
 
   it('uses the authenticated vendor shop and returns disjoint counts', async () => {
     const result = await service.overview({ role: 'vendor', id: 3 }, { segment: 'PLATINUM' });
     expect(shops.findOne).toHaveBeenCalledWith(expect.objectContaining({ where: { vendor: { id: 3 }, is_deleted: false } }));
-    expect(query.mock.calls[0][1][4]).toBe(9);
-    expect(query.mock.calls[0][1][5]).toBe(3);
+    expect(query.mock.calls[0][1][8]).toBe(9);
+    expect(query.mock.calls[0][1][9]).toBe(3);
     expect(query.mock.calls[0][0]).toContain('o.userId IS NOT NULL');
+    const [start, end, spendStart, spendEnd] = query.mock.calls[0][1];
+    expect(end.getTime() - start.getTime()).toBe(30 * 24 * 60 * 60 * 1000);
+    expect(spendStart).toEqual(start);
+    expect(spendEnd).toEqual(end);
     expect(result.counts.PLATINUM).toBe(1);
     expect(result.counts.UNSEGMENTED).toBe(1);
     expect(result.customers.map((item) => item.id)).toEqual([1]);
+  });
+
+  it('maps saved monthly frequency and spend rules to the rolling period', async () => {
+    storedRules.find.mockResolvedValue([{
+      segment: 'BRONZE', frequencyMin: 1, frequencyMax: 2, frequencyPeriod: 'MONTH',
+      spendMin: '100', spendPeriod: 'MONTH',
+    }]);
+    const result = await service.overview({ role: 'vendor', id: 3 }, {});
+    expect(result.rules[0]).toEqual(expect.objectContaining({
+      frequencyPeriod: 'LAST_30_DAYS', spendPeriod: 'LAST_30_DAYS', spendMin: 100,
+    }));
+  });
+
+  it('exports the 30-day metrics instead of the retained monthly metrics', async () => {
+    const csv = await service.exportCsv({ role: 'vendor', id: 3 }, { segment: 'PLATINUM' });
+    expect(csv).toContain('Orders last 30 days,Spend last 30 days');
+    expect(csv).toContain('"PLATINUM","10","2500","12","3000"');
+    expect(csv).not.toContain('"PLATINUM","8","2000"');
   });
 
   it('rejects access when the actor has no shop', async () => {
