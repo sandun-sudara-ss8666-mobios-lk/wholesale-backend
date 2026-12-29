@@ -1,6 +1,6 @@
 # Frontend README — Full report catalogue
 
-Use this guide for the 22 main-store and dropshipper report views. Each numbered entry below includes its request and complete preview response, captured using fictional records in an isolated MySQL database. Each example uses a one-row page so that row fields, KPI totals and pagination are visible together.
+Use this guide for the main-store and dropshipper report views. The numbered examples below include request and preview responses captured using fictional records in an isolated MySQL database. Each example uses a one-row page so that row fields, KPI totals and pagination are visible together.
 
 ## Connect a report screen
 
@@ -12,6 +12,7 @@ Base URL: `/api/v1`. Send the session's bearer token and `Content-Type: applicat
 | Load table and summary cards | POST /reports/preview | JSON with rows, summary, total, page, limit and currency |
 | Download the filtered report | POST /reports/export | XLSX file named after the report ID. Includes a data sheet and a Summary sheet |
 | Expand an order row | GET /reports/orders/{order_pk} | Order items, fulfillment history, actual delivery amounts, calls and dated financial positions |
+| Open a product row | POST /reports/products/detail | Product sales, pending and canceled order counts, daily retained sales, and paginated orders with customer details |
 
 Define table labels and formatting in the frontend using the row keys shown for each report. A percentage value of 0.75 means 75%. A null margin or acquisition cost means the underlying information is unavailable. A null follow-up means no appointment is recorded. For order-level reports, `id` is the displayed order reference and `order_pk` is the numeric drill-down ID. Payout rows include the underlying credit and debit allocations.
 
@@ -73,12 +74,17 @@ const { data: file } = await axios.post(`${path}/export`, body, {
 | MAIN_STORE_RETURNS_AND_FAILED_DELIVERIES | [Returns & Failed Deliveries](#example-main_store_returns_and_failed_deliveries) | Main store |
 | DROPSHIPPER_ORDER_DETAILS | [Order Details Report](#example-dropshipper_order_details) | Dropshipper |
 | DROPSHIPPER_SALES | [Sales Report](#example-dropshipper_sales) | Dropshipper |
+| DROPSHIPPER_PRODUCT_REPORT | Product Report | Dropshipper |
 | DROPSHIPPER_ORDER_EARNINGS | [Order Earnings Report](#example-dropshipper_order_earnings) | Dropshipper |
 | DROPSHIPPER_SETTLEMENT_AND_BALANCE | [Settlement & Balance Statement](#example-dropshipper_settlement_and_balance) | Dropshipper |
 | DROPSHIPPER_PAYOUT_HISTORY | [Payout History](#example-dropshipper_payout_history) | Dropshipper |
 | DROPSHIPPER_RETURNS_AND_FAILED_DELIVERIES | [Returns & Failed Deliveries](#example-dropshipper_returns_and_failed_deliveries) | Dropshipper |
 
 ## Supporting writes and order detail
+
+### Product detail drawer
+
+`POST /api/v1/reports/products/detail` accepts `report_id` (`MAIN_STORE_SALES`, `DROPSHIPPER_SALES`, or `DROPSHIPPER_PRODUCT_REPORT`), `product_key` from a sales preview row, optional `date_from`, `date_to`, `shop_id` (central admin only), `currency`, and `page`/`limit`. The response includes `sales`, `pending_orders`, `rejected_orders`, `status_counts`, `daily_sales`, `total`, and paginated `orders`. Each order includes its status, quantity, and customer contact/address details. Vendor requests are limited to that vendor's shop. `rejected_orders` counts orders whose status is `CANCELED`; the order model has no `REJECTED` status. Status and search filters are excluded so drawer counts cover all outcomes in the selected date range.
 
 All references below are relative to `/api/v1`. Stock, payout, cost, hold and delivery amount writes require central admin. Call logs require the owning vendor and a Pending order. Posting a call records an attempt; the separate order-status API performs confirmation or cancellation.
 

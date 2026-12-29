@@ -6,6 +6,14 @@
 !nest-cli.json
 !src/
 !src/**
+!assets/
+!assets/banner/
+!assets/banner/default-banner.png
+!assets/banner/default-contact.png
+!assets/hero/
+!assets/hero/default-auth.png
+!assets/promotion/
+!assets/promotion/default-promotion.png
 !database/
 !database/**/*.ts
 **/.env*

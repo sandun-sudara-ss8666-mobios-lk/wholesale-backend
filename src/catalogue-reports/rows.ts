@@ -3,6 +3,8 @@ import { metrics, schemas } from './definitions';
 
 export const day = (t: any) =>
   new Date(new Date(t).getTime() + 19800000).toISOString().slice(0, 10);
+export const productKey = (catalogId: string | undefined, originalId: string | undefined, variation?: string) =>
+  [catalogId || originalId, variation || ''].join('/');
 type Row = Record<string, any>;
 const sum = (a: Row[], k: string) =>
   money(a.reduce((n, r) => n + Number(r[k] ?? 0), 0));
@@ -49,10 +51,7 @@ export function buildRows(type: string, data: ReportData, f: any): Row[] {
         product: l.product?.name || 'Unknown',
         variant: l.productAttributeCombination?.variation ?? null,
         sku: meta.sku || l.product?.sku || l.product?.original_product_id,
-        key: [
-          meta.catalogId || l.product?.original_product_id,
-          l.productAttributeCombination?.variation || '',
-        ].join('/'),
+        key: productKey(meta.catalogId, l.product?.original_product_id, l.productAttributeCombination?.variation),
         qty: l.qty,
         gross,
         discount,
@@ -199,22 +198,30 @@ export function buildRows(type: string, data: ReportData, f: any): Row[] {
     case 'profit': {
       const lines = r
         .filter((o) =>
-          o.history.some((h) =>
+          type === 'sales' || o.history.some((h) =>
             ['DELIVERED', 'HAND_OVER'].includes(h.status),
           ),
         )
         .flatMap((o) =>
           o.lines
             .filter((l) => !f.sku || l.sku === f.sku)
-            .map((l) => ({ ...l, id: o.id, status: o.status })),
+            .map((l) => ({
+              ...l,
+              id: o.id,
+              status: o.status,
+              saleEligible: o.history.some((h) =>
+                ['DELIVERED', 'HAND_OVER'].includes(h.status),
+              ),
+            })),
         );
       return groups(lines, (l) => l.key).map((g) => {
-        const kept = g.filter((l) =>
+        const sold = g.filter((l) => l.saleEligible),
+          kept = sold.filter((l) =>
             ['DELIVERED', 'HAND_OVER'].includes(l.status),
           ),
-          ret = g.filter((l) => l.status === 'RETURNED'),
-          gross = sum(g, 'gross'),
-          discount = sum(g, 'discount'),
+          ret = sold.filter((l) => l.status === 'RETURNED'),
+          gross = sum(sold, 'gross'),
+          discount = sum(sold, 'discount'),
           refund = money(sum(ret, 'gross') - sum(ret, 'discount')),
           net = money(gross - discount - refund),
           store = sum(kept, 'charge'),
@@ -224,6 +231,7 @@ export function buildRows(type: string, data: ReportData, f: any): Row[] {
           contribution =
             acquisition == null ? null : money(store - acquisition);
         return {
+          product_key: g[0].key,
           sku: g[0].sku,
           product: [g[0].product, g[0].variant].filter(Boolean).join(' / '),
           units: sum(kept, 'qty'),
@@ -236,7 +244,9 @@ export function buildRows(type: string, data: ReportData, f: any): Row[] {
                   contribution == null ? null : ratio(contribution, store),
               }
             : {
-                orders: new Set(g.map((l) => l.id)).size,
+                orders: new Set(sold.map((l) => l.id)).size,
+                pending_orders: new Set(g.filter((l) => l.status === 'PENDING').map((l) => l.id)).size,
+                rejected_orders: new Set(g.filter((l) => l.status === 'CANCELED').map((l) => l.id)).size,
                 returns: sum(ret, 'qty'),
                 gross,
                 discount,
@@ -478,6 +488,11 @@ export function buildRows(type: string, data: ReportData, f: any): Row[] {
 export function project(type: string, rows: Row[]) {
   return rows.map((r) => ({
     ...Object.fromEntries(schemas[type].map((c) => [c.key, r[c.key] ?? null])),
+    ...(type === 'sales' ? {
+      product_key: r.product_key,
+      pending_orders: r.pending_orders,
+      rejected_orders: r.rejected_orders,
+    } : {}),
     ...(r.pk != null ? { order_pk: r.pk } : {}),
     ...(type === 'payout' ? { credits: r.credits, debits: r.debits } : {}),
   }));

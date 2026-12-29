@@ -1,6 +1,8 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 export class ReportLedger1796774400000 implements MigrationInterface {
   async up(db: QueryRunner) {
+    if (await db.hasColumn('order_delivery', 'fee_offset')) return;
+
     await db.query(
       'ALTER TABLE order_delivery ADD fee_offset decimal(15,2) NULL',
     );

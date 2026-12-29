@@ -213,11 +213,13 @@ export class AuthController {
   async forgotPassword(
     @Body('emailOrPhone') emailOrPhone: string,
     @Body('role') role: string,
+    @Body('vendor_id') vendorId?: number,
   ) {
     try {
       const response = await this.authService.sendForgotPasswordOTP(
         emailOrPhone,
         role,
+        vendorId,
       );
       return handleApiResponse(
         'OTP sent successfully',
@@ -240,12 +242,14 @@ export class AuthController {
     @Body('emailOrPhone') emailOrPhone: string,
     @Body('role') role: string,
     @Body('otp') otp: string,
+    @Body('vendor_id') vendorId?: number,
   ) {
     try {
       const response = await this.authService.verifyForgotPasswordOTP(
         emailOrPhone,
         role,
         otp,
+        vendorId,
       );
       return handleApiResponse(
         'OTP verified successfully',
@@ -269,6 +273,7 @@ export class AuthController {
     @Body('role') role: string,
     @Body('otp') otp: string,
     @Body('newPassword') newPassword: string,
+    @Body('vendor_id') vendorId?: number,
   ) {
     try {
       const response = await this.authService.resetPassword(
@@ -276,6 +281,7 @@ export class AuthController {
         role,
         otp,
         newPassword,
+        vendorId,
       );
       return handleApiResponse(
         'Password reset successfully',

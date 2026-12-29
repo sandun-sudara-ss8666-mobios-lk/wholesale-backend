@@ -46,6 +46,7 @@ import { ShopBanner } from 'src/shop-banner/entities/shop-banner.entity';
 import { randomBytes } from 'crypto';
 import { ShopCertificateService } from './shop-certificate.service';
 import { Template } from 'src/template/entities/template.entity';
+import { applyDefaultShopSetup } from './default-shop-setup';
 
 @Injectable()
 export class VendorService {
@@ -438,13 +439,38 @@ export class VendorService {
       console.error('Vendor created, but welcome email failed:', error);
     }
 
+    let defaultSetupStatus: 'applied' | 'failed' | 'skipped' = 'skipped';
+    const shouldApplyDefaultShopSetup =
+      registerVendorDto.applyDefaultShopSetup ?? true;
+
+    if (shouldApplyDefaultShopSetup) {
+      try {
+        await this.dataSource.transaction((manager) =>
+          applyDefaultShopSetup(manager, savedVendor, shop),
+        );
+        defaultSetupStatus = 'applied';
+      } catch (error) {
+        defaultSetupStatus = 'failed';
+        Logger.warn(
+          `Vendor ${savedVendor.id}: default shop setup failed: ${error.message}`,
+          'VendorService',
+        );
+      }
+    }
+
     // Fetch the saved vendor with shop and banners
     const vendorWithRelations = await this.vendorRepository.findOne({
       where: { id: savedVendor.id },
-      relations: ['shop', 'shop.banners', 'subscriptionPlan'],
+      relations: [
+        'shop',
+        'shop.banners',
+        'subscriptionPlan',
+        'template',
+        'template_pages',
+      ],
     });
 
-    return vendorWithRelations;
+    return Object.assign(vendorWithRelations, { defaultSetupStatus });
   }
   async updateVendorDetails(
     updateVendorDetailsDto: UpdateVendorDto,

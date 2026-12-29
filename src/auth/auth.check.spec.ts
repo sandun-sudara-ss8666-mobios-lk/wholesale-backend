@@ -48,14 +48,14 @@ describe('AuthService - checkAccount (POST /auth/check)', () => {
   it('should return is_user_account: true if user exists', async () => {
     mockUserService.findUserByEmail.mockResolvedValue({ id: 10, email: 'user@example.com' });
 
-    const result = await authService.checkAccount({ email: 'user@example.com' });
+    const result = await authService.checkAccount({ email: 'user@example.com', vendor_id: 2 });
 
     expect(result).toEqual({
       is_user_account: true,
       is_guest_account: false,
       guest_token: null,
     });
-    expect(mockUserService.findUserByEmail).toHaveBeenCalledWith('user@example.com');
+    expect(mockUserService.findUserByEmail).toHaveBeenCalledWith('user@example.com', 2);
     expect(mockUserGuestService.findByEmail).not.toHaveBeenCalled();
     expect(mockUserGuestService.createSession).not.toHaveBeenCalled();
   });
@@ -64,7 +64,7 @@ describe('AuthService - checkAccount (POST /auth/check)', () => {
     mockUserService.findUserByEmail.mockResolvedValue(null);
     mockUserGuestService.findByEmail.mockResolvedValue({ id: 101, email: 'guest@example.com' });
 
-    const result = await authService.checkAccount({ email: 'guest@example.com', name: 'New Name' });
+    const result = await authService.checkAccount({ email: 'guest@example.com', name: 'New Name', vendor_id: 2 });
 
     expect(result).toEqual({
       is_user_account: false,
@@ -83,6 +83,7 @@ describe('AuthService - checkAccount (POST /auth/check)', () => {
       email: 'newperson@example.com',
       name: 'New Person',
       phone: '0712345678',
+      vendor_id: 2,
     });
 
     expect(result).toEqual({
@@ -94,19 +95,24 @@ describe('AuthService - checkAccount (POST /auth/check)', () => {
       email: 'newperson@example.com',
       name: 'New Person',
       phone: '0712345678',
+      vendor_id: 2,
     });
   });
 
   it('issues a checkout-only token without provisioning or changing a user', async () => {
     mockUserService.findRegisteredCheckoutUser = jest.fn().mockResolvedValue({ id: 10 });
     mockUserGuestService.checkoutToken = jest.fn().mockReturnValue('order-only');
-    const result = await authService.checkAccount({ email: ' USER@example.com ', checkout: true });
+    const result = await authService.checkAccount({ email: ' USER@example.com ', checkout: true, vendor_id: 2 });
     expect(result).toMatchObject({ is_user_account: true, guest_token: 'order-only' });
-    expect(mockUserGuestService.checkoutToken).toHaveBeenCalledWith('user@example.com', true);
+    expect(mockUserGuestService.checkoutToken).toHaveBeenCalledWith('user@example.com', true, 2);
     expect(mockUserGuestService.createSession).not.toHaveBeenCalled();
   });
 
   it('should throw BadRequestException if email is empty', async () => {
-    await expect(authService.checkAccount({ email: '' })).rejects.toThrow(BadRequestException);
+    await expect(authService.checkAccount({ email: '', vendor_id: 2 })).rejects.toThrow(BadRequestException);
+  });
+
+  it('requires a shop vendor for account discovery', async () => {
+    await expect(authService.checkAccount({ email: 'user@example.com' })).rejects.toThrow('Vendor ID is required');
   });
 });

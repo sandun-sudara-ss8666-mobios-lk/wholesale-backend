@@ -9,9 +9,10 @@ describe('guest order placement', () => {
   const email = 'buyer@example.test';
   const contact = { email, contact_name: 'Recipient', contact_phone: '123', address: 'Store Pick Up' };
 
-  function checkout(existing: Partial<User>[], createAccount = false, validQuote = true) {
+  function checkout(existing: Partial<User>[], createAccount = false, validQuote = true, vendorId = 2) {
     const manager = {
       find: jest.fn().mockResolvedValue(existing),
+      query: jest.fn().mockResolvedValue([]),
       findOneOrFail: jest.fn().mockResolvedValue({ vendor: { id: 2 } }),
       save: jest.fn(async (target, record = target) => Object.assign(record, { id: record.id || 12 })),
       create: jest.fn((_entity, record) => ({ ...record })),
@@ -29,7 +30,7 @@ describe('guest order placement', () => {
       shipping: contact, billing: contact, payment_method: 'CASH', shipping_method: 'PICK_UP',
       product: [{ product_id: '1', qty: 1 }], checkout_source: 'CART', create_account: createAccount,
       quote_token: validQuote ? 'current' : 'old',
-    }, { role: 'order_guest', email });
+    }, { role: 'order_guest', email, vendorId });
     return { result, service, mail, manager };
   }
 
@@ -51,6 +52,34 @@ describe('guest order placement', () => {
     expect(order.user.name).toBe('Original');
     expect(order.billingAddress.contact_phone).toBe('123');
     expect(service.processOrderItems.mock.calls[0][2]).toBeNull();
+  });
+
+  it('limits guest email lookup to the quoted shop vendor', async () => {
+    const { result, manager } = checkout([]);
+    await result;
+    expect(manager.find).toHaveBeenCalledWith(User, expect.objectContaining({
+      where: { email, vendor: { id: 2 }, is_deleted: false },
+    }));
+  });
+
+  it('rejects a checkout token issued for another shop', async () => {
+    const { result, manager } = checkout([], false, true, 99);
+    await expect(result).rejects.toThrow('different shop');
+    expect(manager.find).not.toHaveBeenCalled();
+  });
+
+  it('adopts a legacy guest only when their orders belong to one shop', async () => {
+    const guest = { id: 7, email, user_type: USER_TYPE.GUEST, vendor: null };
+    const manager = {
+      query: jest.fn().mockResolvedValue([{ id: 7 }]),
+      findOne: jest.fn().mockResolvedValue(guest),
+      save: jest.fn(async (_entity, row) => row),
+    };
+    const service = Object.create(OrdersService.prototype) as OrdersService;
+    const result = await (service as any).adoptLegacyGuest(email, { id: 1, vendor: { id: 2 } }, manager);
+    expect(result.vendor.id).toBe(2);
+    expect(manager.query.mock.calls[0][0]).toContain('COUNT(DISTINCT o.shopId) = 1');
+    expect(manager.save).toHaveBeenCalledWith(User, guest);
   });
 
   it('provisions login for the shop vendor and emails the password matching the stored hash', async () => {

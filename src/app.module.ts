@@ -87,6 +87,7 @@ import { DomainModule } from './domain/domain.module';
 import { ServiceProviderModule } from './service-provider/service-provider.module';
 import { SearchDataModule } from './search-data/search-data.module';
 import { OfferModule } from './offer/offer.module';
+import { CustomerSegmentsModule } from './customer-segments/customer-segments.module';
 
 @Module({
   imports: [
@@ -176,6 +177,7 @@ import { OfferModule } from './offer/offer.module';
     DomainModule,
     ServiceProviderModule,
     SearchDataModule,
+    CustomerSegmentsModule,
   ],
   controllers: [CatalogController, AppController],
   providers: [

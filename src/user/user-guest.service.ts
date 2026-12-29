@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { User } from './entities/user.entity';
 import { Not, Raw, Repository } from 'typeorm';
@@ -15,12 +15,13 @@ export class UserGuestService {
     private readonly configService: ConfigService,
   ) {}
 
-  private createGuestUser(profile: Partial<Pick<User, 'email' | 'name' | 'phone'>> = {}): Promise<User> {
+  private createGuestUser(profile: Partial<Pick<User, 'email' | 'name' | 'phone'>> = {}, vendorId?: number): Promise<User> {
     const guest = this.userRepository.create({
       ...profile,
       user_type: USER_TYPE.GUEST,
       status: STATUS.ACTIVE,
       is_active: true,
+      ...(vendorId ? { vendor: { id: vendorId } } : {}),
     });
     return this.userRepository.save(guest);
   }
@@ -58,8 +59,8 @@ export class UserGuestService {
   }
 
   // ─── Generate JWT guest_token for a user.id ────────────────────────────────
-  checkoutToken(email: string, registered: boolean): string {
-    return this.jwtService.sign({ role: 'order_guest', email, registered }, {
+  checkoutToken(email: string, registered: boolean, vendorId?: number): string {
+    return this.jwtService.sign({ role: 'order_guest', email, registered, vendorId }, {
       secret: this.configService.get<string>('GUEST_JWT_SECRET'),
       expiresIn: '5m',
     });
@@ -80,12 +81,16 @@ export class UserGuestService {
     email?: string;
     name?: string;
     phone?: string;
+    vendor_id?: number;
   }): Promise<{ guest_token: string; user_id: number }> {
     const email = data?.email?.trim().toLowerCase();
 
     if (email) {
+      if (!Number.isSafeInteger(Number(data?.vendor_id)) || Number(data.vendor_id) < 1) {
+        throw new BadRequestException('Vendor ID is required for a guest email');
+      }
       // If a guest account already exists with this email, reuse it and update name/phone
-      const existingGuest = await this.findByEmail(email);
+      const existingGuest = await this.findByEmail(email, Number(data.vendor_id));
       if (existingGuest) {
         if (data.name !== undefined) existingGuest.name = data.name;
         if (data.phone !== undefined) existingGuest.phone = data.phone;
@@ -100,18 +105,18 @@ export class UserGuestService {
       email: email ?? null,
       name: data?.name ?? null,
       phone: data?.phone ?? null,
-    });
+    }, email ? Number(data.vendor_id) : undefined);
     const guest_token = this.generateToken(guest.id);
 
     return { guest_token, user_id: guest.id };
   }
 
   // ─── Find guest by email ───────────────────────────────────────────────────
-  async findByEmail(email: string): Promise<User | null> {
+  async findByEmail(email: string, vendorId: number): Promise<User | null> {
     if (!email) return null;
     const normalizedEmail = email.trim().toLowerCase();
     return this.userRepository.findOne({
-      where: { email: normalizedEmail, user_type: USER_TYPE.GUEST },
+      where: { email: normalizedEmail, user_type: USER_TYPE.GUEST, vendor: { id: vendorId } },
     });
   }
 

@@ -3,6 +3,7 @@ import {
   CreateDateColumn,
   Entity,
   PrimaryGeneratedColumn,
+  UpdateDateColumn,
 } from 'typeorm';
 
 export interface CatalogVariant {
@@ -24,6 +25,7 @@ export class CatalogProduct {
   @Column('json') variants: CatalogVariant[];
   @Column({ nullable: true }) categoryId: number;
   @CreateDateColumn({ precision: 6 }) createdAt: Date;
+  @UpdateDateColumn({ precision: 6 }) updatedAt: Date;
 }
 
 @Entity('wholesale_notification')

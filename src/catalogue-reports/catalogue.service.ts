@@ -7,7 +7,7 @@ import { OrderDelivery } from '../orders/entities/order-delivery.entity';
 import { CatalogProduct } from '../wholesale/catalog.entity';
 import { ReportEvent } from './report.entity';
 import { catalogue, ReportId, schemas } from './definitions';
-import { buildRows, kpis, project } from './rows';
+import { buildRows, day, kpis, productKey, project } from './rows';
 import { central } from './support.service';
 
 export function authorize(id: string, user: any) {
@@ -100,7 +100,10 @@ export class CatalogueService {
       sales: ['DELIVERED', 'HAND_OVER', 'RETURNED'],
       profit: ['DELIVERED', 'HAND_OVER', 'RETURNED'],
     };
-    if (f.status !== undefined && !(statusByType[type] ?? allStatuses).includes(f.status))
+    const allowedStatuses = id === ReportId.DROPSHIPPER_PRODUCT_REPORT
+      ? allStatuses
+      : statusByType[type] ?? allStatuses;
+    if (f.status !== undefined && !allowedStatuses.includes(f.status))
       throw new BadRequestException(`Invalid status for ${id}`);
 
     for (const k of ['date_from', 'date_to'])
@@ -232,6 +235,113 @@ export class CatalogueService {
     });
     return result;
   }
+  async productDetail(request: unknown, user: any) {
+    if (!request || typeof request !== 'object' || Array.isArray(request))
+      throw new BadRequestException('Expected a product detail request');
+    const { product_key, report_id, page = 1, limit = 25, ...filters } = request as Record<string, any>;
+    if (typeof product_key !== 'string' || !product_key || product_key.length > 300)
+      throw new BadRequestException('Invalid product key');
+    if (![ReportId.MAIN_STORE_SALES, ReportId.DROPSHIPPER_SALES, ReportId.DROPSHIPPER_PRODUCT_REPORT].includes(report_id))
+      throw new BadRequestException('Use a product sales report ID');
+    if ('status' in filters || 'search' in filters || 'sku' in filters)
+      throw new BadRequestException('Product details use the full status range');
+    const report = await this.run({ report_id, page, limit, ...filters }, user, true);
+    const row = report.rows.find((item) => item.product_key === product_key) as Record<string, any> | undefined;
+    if (!row) throw new NotFoundException('Product not found in this report');
+    const shops = await this.db.getRepository(Shop).find({
+      select: { id: true },
+      where: central(user)
+        ? filters.shop_id ? { id: filters.shop_id } : {}
+        : { vendor: { id: Number(user.id) } },
+    });
+    const end = filters.date_to
+      ? new Date(Date.parse(filters.date_to + 'T00:00:00+05:30') + 86400000)
+      : null;
+    const orders = shops.length ? await this.db.getRepository(Orders).find({
+      where: {
+        shop: { id: In(shops.map((shop) => shop.id)) },
+        currency: report.currency,
+        ...(end ? { created_datetime: LessThan(end) } : {}),
+      },
+      relations: ['shop', 'orderProducts', 'orderProducts.product', 'orderProducts.productAttributeCombination', 'shippingAddress', 'billingAddress'],
+      order: { created_datetime: 'DESC', id: 'DESC' },
+    }) : [];
+    const lineEvents = orders.length ? await this.db.getRepository(ReportEvent).find({
+      where: {
+        kind: 'LINE',
+        orderId: In(orders.map((order) => order.id)),
+        shopId: In(shops.map((shop) => shop.id)),
+        ...(end ? { at: LessThan(end) } : {}),
+      },
+    }) : [];
+    const catalogByLine = new Map(lineEvents.map((event) =>
+      [Number(event.detail.lineId), event.detail.catalogId as string | undefined],
+    ));
+    const matching = orders.flatMap((order) => {
+      const date = day(order.created_datetime);
+      if (filters.date_from && date < filters.date_from) return [];
+      const lines = order.orderProducts.filter((line) =>
+        productKey(catalogByLine.get(line.id), line.product?.original_product_id,
+          line.productAttributeCombination?.variation) === product_key,
+      );
+      if (!lines.length) return [];
+      const history = (order.status_history || []).filter((entry) =>
+        !filters.date_to || day(entry.at) <= filters.date_to,
+      );
+      const address = order.shippingAddress || order.billingAddress;
+      return [{
+        order_id: order.order_id,
+        status: history.at(-1)?.status ?? 'PENDING',
+        date,
+        shop: order.shop?.name,
+        qty: lines.reduce((total, line) => total + line.qty, 0),
+        retained_sales: lines.reduce((total, line) => total +
+          (['DELIVERED', 'HAND_OVER'].includes(history.at(-1)?.status)
+            ? line.purchase_price * line.qty - line.discount_amount * line.qty - Number(line.order_discount_amount)
+            : 0), 0),
+        customer: {
+          name: address?.contact_name || 'Unknown',
+          phone: address?.contact_phone || null,
+          email: address?.email || null,
+          address: address?.address || null,
+          city: address?.city || null,
+          zip_code: address?.zip_code || null,
+          country: address?.country || null,
+        },
+      }];
+    });
+    const status_counts: Record<string, number> = {};
+    const daily = new Map<string, number>();
+    for (const order of matching) {
+      status_counts[order.status] = (status_counts[order.status] || 0) + 1;
+      daily.set(order.date, (daily.get(order.date) || 0) + order.retained_sales);
+    }
+    return {
+      report_id,
+      currency: report.currency,
+      product_key,
+      product: row.product,
+      sku: row.sku,
+      sales: {
+        orders: row.orders,
+        units: row.units,
+        gross: row.gross,
+        net: row.net,
+        returns: row.returns,
+      },
+      pending_orders: status_counts.PENDING || 0,
+      rejected_orders: status_counts.CANCELED || 0,
+      status_counts,
+      daily_sales: [...daily].filter(([, amount]) => amount !== 0)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([date, amount]) => ({ date, amount: Math.round(amount * 100) / 100 })),
+      total: matching.length,
+      page,
+      limit,
+      orders: matching.slice((page - 1) * limit, page * limit),
+    };
+  }
+
   async orderDetail(id: number, user: any) {
     const isAdmin = central(user);
     if (!isAdmin && (user.role !== 'vendor' || user.roleType !== 'vendor'))

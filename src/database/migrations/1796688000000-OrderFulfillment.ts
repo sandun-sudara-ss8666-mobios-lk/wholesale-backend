@@ -4,6 +4,10 @@ const original =
 
 export class OrderFulfillment1796688000000 implements MigrationInterface {
   async up(db: QueryRunner) {
+    // This migration's columns are already part of the current entity schema. A
+    // database created before migration tracking may therefore be fully upgraded.
+    if (await db.hasColumn('orders', 'status_history')) return;
+
     for (const table of ['orders', 'orders_product']) {
       await db.query(
         `ALTER TABLE ${table} MODIFY status ENUM(${original + ",'CONFIRMED','PROCESSING','DISPATCHED'"}) NOT NULL DEFAULT 'PENDING'`,
