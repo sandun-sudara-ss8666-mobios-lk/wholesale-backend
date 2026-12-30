@@ -448,7 +448,12 @@ export class CatalogService {
         ...row,
         portalUnitsSold: sold?.portal ?? 0,
         ...(shop
-          ? { shopUnitsSold: sold?.shop ?? 0 }
+          ? {
+              shopUnitsSold: sold?.shop ?? 0,
+              listingSlug: listing?.slug ?? null,
+              priceCurrency:
+                listing?.price_currency || shop.display_currency || 'LKR',
+            }
           : { shopCount: shopCounts.get(row.id) ?? 0 }),
         details: listing ? listing.catalog_details : row.details,
         shortDescription:

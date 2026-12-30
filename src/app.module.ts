@@ -89,6 +89,7 @@ import { SearchDataModule } from './search-data/search-data.module';
 import { OfferModule } from './offer/offer.module';
 import { CustomerSegmentsModule } from './customer-segments/customer-segments.module';
 import { SmsCreditModule } from './sms-credit/sms-credit.module';
+import { MetaModule } from './meta/meta.module';
 
 @Module({
   imports: [
@@ -180,6 +181,7 @@ import { SmsCreditModule } from './sms-credit/sms-credit.module';
     SearchDataModule,
     CustomerSegmentsModule,
     SmsCreditModule,
+    MetaModule,
   ],
   controllers: [CatalogController, AppController],
   providers: [
