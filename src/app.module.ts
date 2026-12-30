@@ -88,6 +88,7 @@ import { ServiceProviderModule } from './service-provider/service-provider.modul
 import { SearchDataModule } from './search-data/search-data.module';
 import { OfferModule } from './offer/offer.module';
 import { CustomerSegmentsModule } from './customer-segments/customer-segments.module';
+import { MetaModule } from './meta/meta.module';
 
 @Module({
   imports: [
@@ -178,6 +179,7 @@ import { CustomerSegmentsModule } from './customer-segments/customer-segments.mo
     ServiceProviderModule,
     SearchDataModule,
     CustomerSegmentsModule,
+    MetaModule,
   ],
   controllers: [CatalogController, AppController],
   providers: [

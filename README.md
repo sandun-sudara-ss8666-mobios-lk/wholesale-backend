@@ -26,6 +26,10 @@
 
 [Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
 
+## Documentation
+
+- [Facebook Page & Marketplace Integration Guide](docs/facebook-integration.md) — Meta app setup, local configuration, vendor Page connection, Page publishing, manual Marketplace helper, API reference, and troubleshooting.
+
 ## Project setup
 
 ```bash
